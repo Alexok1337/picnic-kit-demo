@@ -1,0 +1,356 @@
+'use strict';
+const $=s=>document.querySelector(s);
+const {match,parse,missing,items,models,initial,empty,meals,travel,owners,fmt,ppl,price}=Picker;
+const {get,packMap,fitMap,lookup,groups,pin,slot}=Picker;
+const icons={
+  heart:'M20 5c-2-2-5-2-8 1C9 3 6 3 4 5c-2.7 2.7-2 6.7.5 9.2L12 21l7.5-6.8C22 11.7 22.7 7.7 20 5Z',
+  help:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9a3 3 0 1 1 4.3 2.7Q12 12 12 14M12 17h.01',
+  grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+  spark:'M10 3c1 6 2 8 8 9-6 1-7 3-8 9-1-6-2-8-8-9 6-1 7-3 8-9ZM19 2v6m-3-3h6M20 16v4m-2-2h4',
+  x:'M6 6l12 12M6 18 18 6',plus:'M5 12h14M12 5v14',down:'m6 9 6 6 6-6',
+  n:'M15 20v-1a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v1M12 7.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0M16 4a3.5 3.5 0 0 1 0 7M17 14a5 5 0 0 1 5 5v1',
+  money:'M20 9V7H5a2 2 0 0 1 0-4h13v4M3 5v13a2 2 0 0 0 2 2h15v-4M22 11h-5a2.5 2.5 0 1 0 0 5h5ZM17 13.5h.02',
+  car:'M3 17h18v-6l-2-1-2-5H7l-2 5-2 1zM5 10h14M5 17v2H3v-2m16 0v2h2v-2M6 14h2m8 0h2',
+  country:'m2 11 10-9 10 9M5 9v12h14V9M10 21v-8h4v8',
+  walk:'M15 4a1.6 1.6 0 1 1-3.2 0A1.6 1.6 0 0 1 15 4ZM5 13l1-4 5-2 5 5h3m-7-5-2 7 5 3 1 5m-6-8-2 5-4 2',
+  food:'M12 2c1 6-8 7-8 13a8 8 0 1 0 16 0c0-4-1-6-3-8 0 3-1 4-2 4 1-4-1-7-3-9ZM12 14c-1 2-3 3-3 5a3 3 0 1 0 6 0c0-2-1-3-3-5Z',
+  compare:'M4 20V10m5 10V4m6 16V7m5 13V13',
+  check:'m4 12 5 5L20 6',link:'M14 4h6v6m0-6L10 14M10 5H4v15h15v-6',
+  leaf:'M4 20l11-11M6 18C-2 7 13 6 20 3c1 10-2 19-14 15Z',
+  star:'m12 2 3 6.6 7 .9-5 5 .9 7-5.9-3.4-5.9 3.4.9-7-5-5 7-.9Z',
+  share:'M9 15l6-6M11 6l1-1a5 5 0 1 1 7 7l-2 2M7 10l-2 2a5 5 0 1 0 7 7l1-1',
+  own:'M3 5h18l-2 8H5ZM8 13l-3 8m11-8 3 8M7 17h10M7 8v1m4-1v1m4-1v1',
+  table:'M2 5h20v4H2zM5 9v11M19 9v11'
+};
+function icon(k,cl=''){return '<svg class="ico '+cl+'" viewBox="0 0 24 24" aria-hidden="true"><path d="'+icons[k]+'"/></svg>'}
+document.querySelectorAll('[data-icon]').forEach(x=>x.innerHTML=icon(x.dataset.icon));
+const button=(act,label,value='',cls='outline')=>'<button type="button" class="'+cls+'" data-act="'+act+'" data-val="'+value+'">'+label+'</button>';
+const query=$('#query'), dialog=$('#dialog'),modal=$('#modal');
+let first=true;
+let state={...initial}, result, selected, status='',waiting=false, timer, back=null;
+const presets=[
+  {...initial,n:2,money:15000,food:'meat'},
+  {...initial,n:10,trip:'country',money:32000},
+  {...initial,n:4,money:6000,own:'d',food:'grill'},
+  {...initial,n:6,money:10000},
+  {...initial,n:6,trip:'country',money:35000,food:'meat',steel:true,lid:true}
+];
+const choices={n:[2,4,6,8,10,12],money:[15000,20000,25000,30000,40000,Infinity],trip:Object.keys(travel),food:Object.keys(meals),own:['new','s','d','p'],table:[true,false]};
+const questions={n:'Сколько вас будет?',money:'В какой бюджет хотите уложиться?',trip:'Как доберётесь до места?',food:'Что будете готовить?',own:'Какой у вас мангал?',table:'Добавить навесные столики?'};
+const tips={n:'По числу гостей подберу размер жаровни и количество шампуров.',money:'Укажите сумму на весь комплект, без продуктов и угля.',trip:'Для пешего маршрута важен вес. Если мангал уже на месте, его можно исключить из подбора.',food:'Для шашлыка нужны шампуры, а для стейков, рыбы и овощей подойдёт решётка.',own:'Подберу только те аксессуары, которые подходят к вашей модели.',table:'Два столика крепятся по бокам мангала. На них можно поставить посуду и разложить продукты.'};
+const defaults={n:'Сколько человек?',money:'Бюджет',trip:'Куда едем?',food:'Что готовим?'};
+function label(key,v){
+  if(v==null)return defaults[key];
+  return {n:()=>ppl(v),money:()=>price(v),trip:()=>travel[v],food:()=>meals[v],own:()=>owners[v],table:()=>v?'Со столиками':'Без столиков'}[key]();
+}
+function desc(s,short=false){
+  const words=['n','trip','food','money',...(s.own!=='new'?['own']:[]),...(s.table?['table']:[])].filter(k=>s[k]!=null).map(k=>label(k,s[k]));
+  if(s.steel)words.push('Нержавейка');
+  if(s.lid)words.push('С крышкой');
+  if(s.series&&s.own==='new')words.push('«'+models[['s','d','p'].indexOf(s.series)].name+'»');
+  if(short)for(const id of s.pins||[])words.push(get(id).name);
+  return words.map((a,i)=>i&&!short?a[0].toLowerCase()+a.slice(1):a).join(short?' · ':', ');
+}
+function encode(s){
+  const base=[s.n,s.money===Infinity?'any':s.money,s.trip,s.food,s.own,+s.table];
+  if(s.steel||s.lid||s.series||s.pins?.length)base.push(+!!s.steel,+!!s.lid,s.series||'',(s.pins||[]).join('.'));
+  return base.join('~')
+}
+function decode(k){
+  if(typeof k!=='string')return;
+  const [n,b,trip,food,own,t,steel='0',lid='0',series='',ids='']=k.split('~');
+  if(!/^[1-9]\d{0,2}$/.test(n)||!(/^\d{1,12}$/.test(b)||b==='any')||!choices.trip.includes(trip)||!choices.food.includes(food)||!choices.own.includes(own)||![t,steel,lid].every(x=>['0','1'].includes(x)))return;
+  const pins=ids?ids.split('.').map(Number):[];
+  if(!['','s','d','p'].includes(series)||pins.some(id=>!get(id))||new Set(pins.map(slot)).size!==pins.length)return;
+  return {n:+n,money:b==='any'?Infinity:+b,trip,food,own,table:t==='1',steel:steel==='1',lid:lid==='1',series,pins};
+}
+function readFav(){try{const arr=JSON.parse(localStorage.getItem('picnic-favs')||'[]');return arr.filter(x=>decode(x.s)&&[0,1,2].includes(x.i)).slice(0,40)}catch{return []}}
+let favs=readFav();
+const has=(i)=>favs.some(a=>a.s===encode(state)&&a.i===i);
+function mark(){ $('#num').hidden=!favs.length;$('#num').textContent=favs.length }
+function toast(msg){const t=$('#toast');t.hidden=false;t.textContent=msg;clearTimeout(timer);timer=setTimeout(()=>{t.hidden=true},2600)}
+function show(title,body,wide=false){
+  modal.innerHTML='<div class="head"><h2 id="modalTitle">'+title+'</h2><button aria-label="Закрыть" data-act="close">'+icon('x')+'</button></div>'+body;
+  dialog.classList.toggle('wide',wide);
+  if(!dialog.open)dialog.showModal();
+  dialog.scrollTop=0; modal.querySelector('button').focus({preventScroll:true});
+}
+function change(s,notice=''){
+  first=s===initial;
+  state={...s};status=notice;dialog.close(); render();
+}
+function chip(k){return button('edit',icon(k==='trip'?(state.trip||'car'):k)+label(k,state[k])+icon('down'),k,'chip')}
+function options(k){
+  return '<div class="options">'+choices[k].map((v,j)=>button('set',label(k,v),k+'-'+j,state[k]===v?'selected':'')).join('')+'</div>';
+}
+function custom(k){
+  if(!['n','money'].includes(k))return '';
+  return '<form class="custom" data-key="'+k+'"><label>'+(k==='n'?'Число человек':'Сумма в рублях')+'<input autocomplete="off" type="number" step="1" min="'+(k==='n'?1:0)+'" max="'+(k==='n'?999:999999999)+'" required inputmode="numeric" value="'+(Number.isFinite(state[k])?state[k]:'')+'"></label><button class="go">Применить</button></form>';
+}
+function itemPhoto(p,decorative=false){return '<img loading="lazy" src="items/'+p.id+'.jpg" alt="'+(decorative?'':p.name)+'">'}
+function visuals(x){
+  if(x.model.steel||x.parts.slice(0,3).some(y=>![4,0,5,15,34,26,44,31,70].includes(y.item.id))){
+    return '<div class="objects realItems" aria-hidden="true">'+x.parts.slice(0,3).map(({item})=>itemPhoto(item,true)).join('')+'</div>';
+  }
+  const pos={4:0,6:0,0:1,1:1,5:2,2:2,15:3,34:3,26:4,44:4,31:5,70:5,56:5,73:5};
+  return '<div class="objects" aria-hidden="true">'+x.parts.slice(0,3).map(({item},j)=>{
+    const i=pos[item.id];
+    return i==null?itemPhoto(item):'<span class="photo p'+i+(j?' extra':' main')+'" style="--x:'+(i%3)*50+'%;--y:'+(i>2?100:0)+'%"></span>';
+  }).join('')+'</div>';
+}
+function detail(x){
+  const m=x.model;
+  if(x.own)return 'Подбор для вашего мангала. '+(x.parts.some(z=>z.item.id===m.grid)?'Решётка закрывает жаровню '+m.len+' × 30 см.':'Сам мангал в стоимость не входит.');
+  if(m.steel)return 'Модель из нержавеющей стали. Жаровня '+m.len+' × 30 см вмещает до '+m.cap+' шампуров. Сам мангал весит '+m.w+' кг.';
+  return [
+    'Самый лёгкий из трёх мангалов, весит '+m.w+' кг. В сложенном виде его толщина всего 4 см.',
+    'Съёмный колосник упрощает уборку золы после готовки. Мангал весит '+m.w+' кг.',
+    'На жаровне длиной 70 см помещается до 13 шампуров за один раз. Вес мангала '+m.w+' кг.'
+  ][x.index];
+}
+function parts(x){
+  return x.parts.map(({item,q,included})=>button('product',icon('check','check')+(q>1?q+' уп. × ':'')+item.name+icon('link','link'),item.stock?item.id:(included??item.id),'row')).join('')
+}
+function card(x,j){
+  const m=x.model, on=has(x.index);
+  let badge=result.sets.length===1?'Подходит вам':!j?'Выгоднее':x.index===1?'Проще чистить':'Вместительнее';
+  return '<article class="card"><div class="stage"><div class="badge">'+icon(j?'star':'leaf')+badge+'</div><button class="fav '+(on?'on':'')+'" aria-pressed="'+on+'" aria-label="'+(on?'Убрать из избранного':'В избранное')+' '+m.name+'" data-act="fav" data-val="'+x.index+'">'+icon('heart')+'</button>'+visuals(x)+'</div><div class="inner"><div class="meta"><h3>'+(x.own?'Для модели ':'')+'«'+m.name+'»</h3><span class="cost">'+fmt(x.total)+'</span></div><p>'+detail(x)+'</p><div class="contents">'+parts(x)+'</div>'+(x.saved?'<div class="fine">'+icon('check')+'Набором на '+fmt(x.saved)+' дешевле, чем по отдельности</div>':'')+'<div class="actions">'+button('details','Подробнее',j)+button('select','Выбрать',j,'go')+'</div></div></article>'
+}
+function examples(){
+  return '<div class="helpbox"><h3>Попробуйте другие условия</h3><div class="scenarios">'+['Вдвоём до 15 000 ₽','На дачу вдесятером','Мангал уже есть','Бюджет 10 000 ₽','Нержавейка с крышкой'].map((l,i)=>button('preset',l,i)).join('')+button('clear','Свой вариант')+'</div></div>';
+}
+function render(){
+  result=match(state);
+  const {need,sets,reason,next,min}=result;
+  waiting=!!need;mark();
+  query.value=need?'':desc(state).replace(' ₽','\u00a0₽');
+  query.placeholder=need?questions[need]:'Например, теперь нас шестеро';
+  $('.clear').hidden=!!need;
+  fitQuery();
+  $('#chips').innerHTML=['n','trip','food','money',...(state.own!=='new'?['own']:[]),...(state.table?['table']:[])].map(chip).join('')+'<button type="button" class="chip add" aria-label="Дополнительные условия" title="Дополнительные условия" data-act="more">'+icon('plus')+'</button>';
+  let html=status?'<div class="notice">'+status+'</div>':'';
+  if(need){
+    html+='<div class="ask">'+icon('spark')+'<h2>'+questions[need]+'</h2><p>'+tips[need]+'</p>'+options(need)+custom(need)+'</div>';
+  }else if(!sets.length){
+    html+='<div class="ask">'+icon('spark')+'<h2>'+(min?'В этот бюджет комплект не помещается':'Пока нет подходящего комплекта')+'</h2><p>'+reason+'</p><div class="options">'+(min?button('raise','Поднять бюджет до '+fmt(min),min):'')+(state.trip==='walk'||state.own!=='new'?button('edit','Уточнить модель','own'):'')+button('edit','Изменить условия','all')+button('manager','Спросить менеджера')+'</div></div>';
+  }else{
+    html+='<div class="title"><h2>'+(sets.length===1?'Подходящий комплект':'Комплекты для вас')+'</h2><div class="tools">'+'<button data-act="share" aria-label="Скопировать ссылку" class="outline share">'+icon('share')+'Ссылка</button>'+(sets.length===2?button('compare',icon('compare')+'Сравнить'):'')+'</div></div>';
+    if(sets.length===1)html+='<div class="notice">'+(next?'Другой подходящий комплект стоит '+fmt(next)+'. '+button('raise','Показать оба',next,''):'Под ваши условия подходит один вариант.')+'</div>';
+    if(state.food==='pot')html+='<div class="notice">В комплект входит плита с отверстием 29 см. Казан вы привозите с собой.</div>';
+    html+='<div class="cards">'+sets.map(card).join('')+'</div>';
+
+  }
+  $('#results').innerHTML=refinements()+html+examples();
+}
+
+function edit(k){
+  if(k==='all'){
+    show('Условия поездки','<div class="options">'+['n','trip','food','money','own','table'].map(key=>button('edit',label(key,state[key])+icon('down'),key)).join('')+'</div>'+button('clear','Начать заново','','go'));
+  }else show(questions[k],'<p class="hint">'+tips[k]+'</p>'+options(k)+custom(k));
+}
+function external(p){return '<a href="'+p.url+'" target="_blank" rel="noopener noreferrer">Открыть на сайте KOLUNDROV</a>'}
+function line({item:p,q=1}){
+  return button('product',itemPhoto(p,true)+'<span>'+p.name+'<small>'+(p.stock?(q>1?q+' × '+fmt(p.price):'Есть в наличии'):'Нет в наличии')+'</small></span><b>'+fmt(p.price*q)+'</b>',p.id,'line')
+}
+
+let filters={word:'',group:'all',stock:false,sort:'default'};
+function fillCatalog(){
+  const {word,group,stock,sort}=filters;
+  const rows=lookup(word,group,stock,sort);
+  $('#found').textContent='Найдено '+rows.length+' из '+items.length;
+  $('#catList').innerHTML=rows.length?rows.map(item=>line({item})).join(''):'<div class="blank">По этим условиям ничего нет. '+button('resetCat','Сбросить фильтры')+'</div>';
+  $('#catList').scrollTop=0;
+}
+function openCatalog(reset=true){
+  if(reset)filters={word:'',group:'all',stock:false,sort:'default'};
+  const select=(key,choices,aria)=>'<select class="filterInput" id="'+key+'" aria-label="'+aria+'">'+Object.entries(choices).map(([v,n])=>'<option value="'+v+'" '+(filters[key]===v?'selected':'')+'>'+n+'</option>').join('')+'</select>';
+  show('Каталог для пикника','<div class="catTools"><label class="findWrap"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg><input id="catQuery" type="search" maxlength="100" placeholder="Складень или решётка 30 × 44" aria-label="Поиск по каталогу" autocomplete="off"></label>'+select('group',groups,'Группа товаров')+select('sort',{default:'По умолчанию',low:'Сначала дешевле',high:'Сначала дороже'},'Сортировка')+'</div><div class="catInfo"><span id="found" role="status"></span><label><input id="inStock" type="checkbox" '+(filters.stock?'checked':'')+'>В наличии</label></div><div class="catalog" id="catList"></div><div class="catFoot small">Цены из каталога KOLUNDROV. Количество на складе условное.</div>',true);
+  $('#catQuery').value=filters.word;
+  fillCatalog();
+}
+dialog.addEventListener('input',e=>{
+  if(!$('#catList'))return;
+  filters={word:$('#catQuery').value,group:$('#group').value,sort:$('#sort').value,stock:$('#inStock').checked};
+  fillCatalog();
+});
+function product(id){
+  const item=get(id), pkg=packMap.get(id), model=pkg?.model;
+  const uses=fitMap.get(id);
+  const fixed=(state.pins||[]).includes(id);
+  const canPick=item.stock&&(!uses||uses.length);
+  let help='';
+  if(model){
+    help='Жаровня '+model.len+' × 30 см, до '+model.cap+' шампуров. '+(model.steel?'Мангал из нержавеющей стали. ':'')+
+      (pkg.contents.length?'В наборе '+pkg.contents.map(i=>get(i).name).join(', ')+'.':'Чехол и кочерга входят в комплект.');
+  }else if(uses?.length){
+    help='Совместимость по каталогу<br>'+uses.map(i=>'«'+models[i].name+'»').join(', ')+'.';
+    if([21,37].includes(id))help+=' Казан приобретается отдельно.';
+  }else if(uses)help='Для стационарного мангала «Ферзь». Модель доступна только под заказ.';
+  else if(item.stock)help='Дополнительный товар. Добавьте его к поездке, чтобы учесть стоимость в каждом варианте.';
+  else help='Этот товар пока недоступен. В комплекты он не попадёт.';
+  const action=fixed?button('unpin','Убрать из подбора',id,'go'):canPick?button('pin',pkg?'Собрать с этой моделью':'Добавить в подбор',id,'go'):'';
+  show(item.name,'<div class="product">'+itemPhoto(item)+'<div><span class="small">'+(item.stock?'В наличии в демо · '+item.stock+' шт.':'Нет в наличии')+'</span><h3>'+fmt(item.price)+'</h3><p>'+help+'</p>'+external(item)+'</div></div><div class="actions">'+(back?button('back','Назад'):'')+action+'</div>');
+}
+function refinements(){
+  const additions=[];
+  if(state.series&&state.own==='new')additions.push(button('seriesOff','«'+models[['s','d','p'].indexOf(state.series)].name+'»'+icon('x'),'','picked'));
+  for(const id of state.pins||[])additions.push(button('unpin',get(id).name+icon('x'),id,'picked'));
+  return '<div class="refine"><div class="refButtons">'+['steel','lid','table'].map(key=>{
+    const text={steel:'Нержавейка',lid:'Крышка',table:'Столики'}[key];
+    return '<button class="toggle" type="button" aria-pressed="'+!!state[key]+'" data-act="toggle" data-val="'+key+'">'+icon(state[key]?'check':'plus')+text+'</button>'
+  }).join('')+button('catalog',icon('grid')+'Каталог · '+items.length,'','catalogLink')+'</div>'+(additions.length?'<div class="pinned">'+additions.join('')+button('clearPins','Снять выбор','','removeAll')+'</div>':'')+'</div>';
+}
+function comparison(){
+  const [a,b]=result.sets;
+  const row=(name,fn)=>'<div class="compare"><span>'+name+'</span>'+[a,b].map(x=>'<span>'+fn(x)+'</span>').join('')+'</div>';
+  show('Чем отличаются комплекты','<p class="summary">С мангалом «'+a.model.name+'» вы сэкономите '+fmt(b.total-a.total)+'. '+(b.index===1?'У «Дипломата» есть съёмный колосник. Его удобно вынимать вместе с золой.':'У второй модели жаровня длиннее на 26 см.')+'</p>'+
+    row('Мангал',x=>'<strong>'+x.model.name+'</strong>')+row('Размер жаровни',x=>x.model.len+' × 30 см')+row('Вес мангала',x=>x.model.w+' кг')+row('Материал',x=>x.model.steel?'Нержавейка':'Сталь с эмалью')+row('Шампуров за раз',x=>'До '+x.model.cap)+row('Колосник',x=>x.index?'Съёмный':'Нет')+
+    (['meat','mix'].includes(state.food)?row('Шампуры',x=>Math.ceil(state.n/6)*6+' шт. по '+(x.parts.some(z=>z.item.id===34)?60:45)+' см'):'')+
+    (['grill','mix'].includes(state.food)?row('Решётка',x=>'30 × '+x.model.len+' см'):'')+
+    (state.food==='pot'?row('Плита',()=> 'Под казан 29 см'):'')+
+    (state.lid?row('Крышка',()=> 'В комплекте'):'')+(state.table?row('Столики',()=> '2 шт.'):'')+
+    row('Итого',x=>fmt(x.total))+
+    '<div class="actions">'+[a,b].map((x,i)=>button('select','Выбрать «'+x.model.name+'»',i,'go')).join('')+'</div>',true)
+}
+function bill(x){
+  if(!x)return '<p class="summary">'+desc(state,true)+'</p><p>'+result.reason+'</p>';
+  return '<p class="summary">'+desc(state,true)+'</p>'+x.lines.map(line).join('')+'<div class="sum"><span>Итого</span><strong>'+fmt(x.total)+'</strong></div>'+(x.saved?'<div class="fine">Экономия с готовым набором '+fmt(x.saved)+'</div>':'');
+}
+function details(j){
+  const x=result.sets[j];selected=x;
+  show('Комплект «'+x.model.name+'»',bill(x)+'<p class="small">'+(x.own?'Мангал у вас уже есть. ':'Чехол и кочерга идут с мангалом. ')+(x.ready?'В цене уже учтена комплектация заводского набора. ':'')+(state.food==='pot'?'Понадобится свой казан. ':'')+'Продукты, уголь и доставку в сумму не включали.</p><div class="actions">'+button('edit',state.table?'Убрать столики':'Добавить столики','table')+button('select','Выбрать',j,'go')+'</div>');
+}
+function requestManager(x){
+  selected=x;
+  show(x?'Ваш выбор':'Вопрос менеджеру',bill(x)+'<p class="small">Можно подготовить сообщение менеджеру. Это демо, отправки в магазин нет.</p><label class="consent"><input type="checkbox" id="agree">Разрешаю передать менеджеру условия поездки'+(x?' и состав комплекта':'')+'.</label><div class="actions">'+button('close','Вернуться')+'<button class="go" data-act="prepare" id="prepare" disabled>Подготовить сообщение</button></div>')
+}
+function prepare(){
+  if(!$('#agree')?.checked)return;
+  const x=selected;
+  const message='Здравствуйте! '+(x?'Хочу уточнить наличие и цену комплекта.':'Помогите подобрать комплект для выезда.')+'\n\n'+desc(state,true)+'\n\n'+(x?x.lines.map(({item,q})=>item.name+' ('+q+' шт.) '+fmt(item.price*q)+'\n'+item.url).join('\n')+'\n\nИтого '+fmt(x.total):result.reason);
+  show('Сообщение для менеджера','<p class="hint">Проверьте текст. Вы можете скопировать его и отправить самостоятельно.</p><textarea id="message" rows="9" aria-label="Сообщение"></textarea><div class="actions">'+button('close','Закрыть')+button('copy','Скопировать','','go')+'</div>');
+  $('#message').value=message;
+}
+async function copy(txt,btn){
+  try{
+    await navigator.clipboard.writeText(txt);
+    if(dialog.open)btn.textContent='Скопировано';else toast('Ссылка на подбор скопирована');
+  }catch{
+    if(!$('#message'))show('Ссылка на подбор','<textarea id="message" rows="4" readonly aria-label="Ссылка"></textarea>');
+    const ta=$('#message');ta.value=txt;ta.focus();ta.select();
+    if(!document.execCommand('copy'))ta.insertAdjacentHTML('beforebegin','<p>Скопируйте выделенный текст.</p>');
+    else if(btn.isConnected)btn.textContent='Скопировано';
+  }
+}
+function saved(){
+  const list=favs.map((r,j)=>{
+    const s=decode(r.s),x=match(s).sets.find(x=>x.index===r.i);
+    if(!x)return '';
+    return '<div class="line"><div>«'+x.model.name+'» · '+fmt(x.total)+'<small>'+desc(s,true)+'</small></div>'+button('load','Открыть',j,'go')+'<button data-act="remove" data-val="'+j+'" aria-label="Удалить из избранного">'+icon('x')+'</button></div>';
+  }).join('');
+  show('Избранное',list?'<p class="hint">Комплекты хранятся в этом браузере.</p>'+list:'<p>Здесь появятся комплекты, которые вы отметите сердечком.</p>'+button('close','К подбору','','go'));
+}
+function saveFav(){
+  try{localStorage.setItem('picnic-favs',JSON.stringify(favs))}catch{toast('Избранное доступно до закрытия страницы')}
+  mark()
+}
+function about(){
+  show('Как работает подбор','<p>Напишите, сколько вас, куда поедете, что будете готовить и сколько готовы потратить. Можно менять по одному условию. Попробуйте написать «А если нас десять?» или «У нас уже есть Складень».</p><p>Для шашлыка считаем по шампуру на человека. Для овощей и рыбы подбираем решётку по размеру жаровни. Сравниваем цены готового набора и отдельных товаров. Из подходящих вариантов показываем два самых доступных с разными мангалами.</p><p>В каталоге '+items.length+' товаров. Чтобы взять конкретный набор или добавить аксессуар, откройте его карточку. Товары под заказ в подбор не попадут.</p><p>В этом демо текст разбирается по ключевым словам. Условия можно уточнить кнопками. Подбор работает в браузере без подключения к ИИ и CRM.</p><p class="small">Независимая демонстрация для KOLUNDROV. Это не магазин. Названия, цены и фото в карточках взяты из <a href="https://kolundrov.ru/catalog/" target="_blank" rel="noopener noreferrer">открытого каталога производителя</a>. Иллюстрации комплектов примерные. Остатки тестовые. Перед покупкой проверьте цены и наличие в магазине.</p>'+button('close','Понятно','','go'));
+}
+function act(b){
+  const a=b.dataset.act,v=b.dataset.val,i=Number(v);
+  if(a==='close')dialog.close();
+  if(a==='home'){change(initial);window.scrollTo(0,0)}
+  if(a==='pick'){query.focus();query.select()}
+  if(a==='about')about();
+  if(a==='catalog'||a==='resetCat')openCatalog();
+  if(a==='pin'||a==='unpin'){
+    change(pin(state,i,a==='unpin'));
+    $('#results').scrollIntoView({block:'start',behavior:'smooth'});
+  }
+  if(a==='seriesOff')change({...state,series:null});
+  if(a==='clearPins')change({...state,pins:[],series:null});
+  if(a==='toggle'){
+    const s={...state,[v]:!state[v]};
+    if(v==='steel')s.pins=(s.pins||[]).filter(n=>!packMap.has(n));
+    if(v==='table'&&!s.table)s.pins=(s.pins||[]).filter(n=>slot(n)!==slot(31));
+    if(v==='lid'&&!s.lid)s.pins=(s.pins||[]).filter(n=>slot(n)!==slot(46));
+    change(s)
+  }
+  if(a==='saved')saved();
+  if(a==='compare')comparison();
+  if(a==='more')edit('all');
+  if(a==='edit')edit(v);
+  if(a==='clear'){change(empty());query.focus()}
+  if(a==='preset'){change(presets[i]);$('#request').scrollIntoView({block:'start',behavior:'smooth'})}
+  if(a==='raise')change({...state,money:i});
+  if(a==='set'){
+    const [key,j]=v.split('-'),s={...state,[key]:choices[key][+j]};
+    if(key==='own'&&s.own!=='new'){
+      delete s.series;s.pins=(s.pins||[]).filter(id=>!packMap.has(id));
+    }
+    change(s);
+  }
+  if(a==='details')details(i);
+  if(a==='manager')requestManager(null);
+  if(a==='select')requestManager(result.sets[i]);
+  if(a==='prepare')prepare();
+  if(a==='product'){
+    const old=modal.innerHTML,wide=dialog.classList.contains('wide'),top=dialog.scrollTop,checked=$('#agree')?.checked;
+    back=$('#catList')?((y)=>()=>{openCatalog(false);$('#catList').scrollTop=y})($('#catList').scrollTop):dialog.open?()=>{modal.innerHTML=old;dialog.classList.toggle('wide',wide);dialog.scrollTop=top;if($('#agree'))$('#agree').checked=!!checked;}:null;
+    product(i)
+  }
+  if(a==='back'&&back)back();
+  if(a==='share'){
+    const url=new URL(location.href);
+    url.hash='trip='+encode(state);copy(url.href,b);
+  }
+  if(a==='copy')copy($('#message').value,b);
+  if(a==='fav'){
+    const was=has(i),s=encode(state);
+    favs=was?favs.filter(x=>x.s!==s||x.i!==i):[{s,i},...favs].slice(0,40);
+    saveFav();render();toast(was?'Убрали из избранного':'Комплект в избранном')
+  }
+  if(a==='remove'){favs.splice(i,1);saveFav();saved()}
+  if(a==='load'){const r=favs[i];change(decode(r.s));const j=result.sets.findIndex(x=>x.index===r.i);if(j>=0)details(j)}
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button[data-act]');if(b)act(b);
+  if(e.target===dialog)dialog.close();
+});
+dialog.addEventListener('change',e=>{if(e.target.id==='agree')$('#prepare').disabled=!e.target.checked});
+document.addEventListener('submit',e=>{
+  e.preventDefault();
+  if(e.target.classList.contains('custom')){
+    const k=e.target.dataset.key;
+    change({...state,[k]:+e.target.querySelector('input').value});return;
+  }
+  const input=query.value.trim();
+  if(!input){change(waiting?state:empty());return}
+  if(!waiting&&input===desc(state).replace(' ₽','\u00a0₽')){
+    first=false;
+    $('#results').scrollIntoView({behavior:'smooth',block:'start'});return;
+  }
+  const next=parse(input,first&&!/^(а |теперь|добав|убери|увелич|сделай|поменяй|давай|без |есть |у нас |у меня |бюджет)/i.test(input)?empty():state,waiting);
+  if(!next.understood)change(first?empty():state,'Не разобрал условия. Можно выбрать их кнопками или написать, например, «нас будет шестеро».');
+  else {
+    if(!waiting&&state.pins?.length&&input.match(/^\d+ человек/) && !next.state.pins)next.state.pins=state.pins;
+    change(next.state)
+  }
+  if(!waiting||!next.understood)$('#results').scrollIntoView({behavior:'smooth',block:'start'});
+});
+function fitQuery(){
+  query.style.height='auto';
+  query.style.height=Math.min(query.scrollHeight,88)+'px';
+}
+query.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('#request').requestSubmit()}});
+query.addEventListener('input',fitQuery);
+window.addEventListener('resize',fitQuery);
+query.addEventListener('focus',()=>query.select());
+function fromLink(){
+  const s=decode(location.hash.split('#trip=')[1]);
+  if(s){state=s;first=false}
+  render();
+}
+window.addEventListener('hashchange',fromLink);
+fromLink();
