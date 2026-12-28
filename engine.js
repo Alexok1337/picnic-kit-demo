@@ -57,13 +57,36 @@ const Picker=(()=>{
     const j=slots.findIndex(a=>a.includes(id));
     return j===-1?'extra'+id:'part'+j;
   }
+  function blocked(s,id){
+    if(s.own==='new')return '';
+    if(packMap.has(id)||id===75)return 'У вас уже есть мангал. В подбор можно добавить только принадлежности.';
+    const uses=fitMap.get(id);
+    if(uses&&uses.length&&s.own!=='unknown'&&!uses.includes(family.indexOf(s.own)))
+      return s.own==='other'?'Для вашей модели совместимость не подтверждена.':'Этот товар не подходит к вашей модели.';
+    return '';
+  }
+  // Менять режим покупки можно только по прямому выбору пользователя.
+  function normalize(s){
+    const copy={...s};
+    if(copy.own!=='new')delete copy.series;
+    if(copy.own==='new')delete copy.onlyExtras;
+    if(copy.pins)copy.pins=copy.pins.filter(id=>copy.own==='new'||(!packMap.has(id)&&id!==75));
+    for(const [key,id] of [['haveSk',15],['haveGrid',26]]){
+      if(copy[key]&&copy.pins)copy.pins=copy.pins.filter(i=>slot(i)!==slot(id));
+    }
+    return copy;
+  }
   function pin(s,id,remove=false){
+    if(!remove&&blocked(s,id))return normalize(s);
     const pins=(s.pins||[]).filter(n=>n!==id&&(remove||slot(id)!==slot(n)));
     const copy={...s,pins};
     if(remove)return copy;
     pins.push(id);
     const pack=packMap.get(id);
-    if(pack){copy.own='new';copy.steel=pack.model.steel;delete copy.series}
+    if(pack){copy.steel=pack.model.steel;delete copy.series}
+    if([slot(15),slot(26)].includes(slot(id)))delete copy.onlyExtras;
+    if(slot(id)===slot(15))delete copy.haveSk;
+    if(slot(id)===slot(26))delete copy.haveGrid;
     if([26,44].includes(id)&&s.food==='meat')copy.food='mix';
     if([15,34].includes(id)&&s.food==='grill')copy.food='mix';
     return copy;
@@ -84,17 +107,37 @@ const Picker=(()=>{
 
   const meals={mix:'Шашлык и овощи',meat:'Шашлык',grill:'На решётке',pot:'Свой казан',cold:'Без огня'};
   const travel={car:'На машине',country:'На даче',walk:'Пешком'};
-  const owners={new:'Нужен мангал',s:'Есть «Складень»',d:'Есть «Дипломат»',p:'Есть «Дипломат Профи»',unknown:'Есть мангал'};
+  const owners={new:'Нужен мангал',s:'Есть «Складень»',d:'Есть «Дипломат»',p:'Есть «Дипломат Профи»',unknown:'Выбрать модель',other:'Другая модель или не знаю'};
   const initial={n:4,money:25000,trip:'car',food:'mix',own:'new',table:false};
   const empty=()=>({n:null,money:null,trip:null,food:null,own:'new',table:false});
   const fmt=v=>v.toLocaleString("ru-RU")+' ₽';
   const ppl=n=>n+' '+(n%10>=2&&n%10<=4&&!(n%100>=12&&n%100<=14)?'человека':'человек');
   const price=n=>n===Infinity?'Без лимита':'До '+fmt(n);
   const numberWords=['','один|одного|одна','двое|два|двух|двумя|двои[хм]|вдвоем|пара|две','трое|трои[хм]|три|трех|втроем','четверо|четыре|четверых|четырех|вчетвером','пятеро|пятерых|пять|пяти|впятером','шестеро|шестерых|шесть|шести|вшестером','семеро|семерых|семь|семи|всемером','восемь|восьмеро|восьмерых|восьми|ввосьмером','девять|девяти|девятеро|девятерых','десять|десятерых|десятеро|десяти|вдесятером','одиннадцать','двенадцать|двенадцати|вдвенадцатером','тринадцать','четырнадцать','пятнадцать','шестнадцать','семнадцать','восемнадцать','девятнадцать','двадцать','тридцать','сорок','пятьдесят'];
-  function parse(raw,base=empty(),waiting=false){
-    let t=raw.toLowerCase().replace(/ё/g,'е').replace(/[\u00A0\u202F]/g,' ').replace(/(\d)[ .](?=\d\d\d(?!\d))/g,'$1').trim();
-    if(/^(заново|новый подбор|сброс)(\s|$)/.test(t))base=empty();
-    let changes={};
+  function ownership(text,base,modelName){
+    // Проверяем фразы целиком до удаления упоминаний своих принадлежностей.
+    if(/мангала (?:у нас |у меня )?нет|нет (?:своего )?мангала/.test(text))return 'new';
+    const stated=[
+      /(?:мангал[а-я]*|гриль|складень|дипломат(?: профи)?) (?:у (?:нас|меня) )?(?:(?:уже|на месте|там|тут|на даче|в беседке|на базе) )*(?:есть|стоит|стоят|имеется|куплен|купил[аи]?|свой|на месте|не (?:нужен|надо|покупа|требуется|брать))/,
+      /(?:есть|имеется|купил[аи]?|имеем|взяли|стоит|берем свой) (?:и |уже |свой |собственный |наш |складной |старый |на месте |готовый |стационарный )*(?:мангал|гриль|дипломат|складе?н)/,
+      /(?:свой|мой|наш|собственный|со своим|с нашим|у нас|у меня|готовый) (?:уже )?(?:мангал|гриль|дипломат|складе?н)/,
+      /без (?:покупки )?мангала|не (?:нужен|надо|хочу покупать|предлагай|добавляй|покупаем|нужно покупать|покупать|понадобится) (?:новый )?мангал/,
+      /(?:только|нужны|докупить) (?:аксессуар|принадлежност)|(?:едем|приедем|будем) с мангалом|мангал и (?:шампуры|решетка) (?:уже )?есть/,
+      /(?:для мангала|для|к мангалу|на мангале) (?:дипломат|складе?н)/
+    ].some(re=>re.test(text));
+    const buying=/нужен (?:новый )?мангал|мангал (?:все же |теперь )?нужен|мангала (?:у нас |у меня )?нет|нет (?:своего )?мангала|(?:купить|купим|ищу|куплю|подбери) (?:новый )?мангал|(?:набор|комплект) с мангалом/.test(text);
+    const onlyGear=/(?:только (?:докупить )?|докупить )(?:шампур|решетк|крышк|столик|плиту)/.test(text);
+    if(!stated&&buying)return 'new';
+    if(stated||onlyGear||base.own!=='new'&&modelName){
+      return modelName||(base.own==='new'?'unknown':base.own);
+    }
+    return undefined;
+  }
+  function parse(raw,base=empty()){
+    let t=raw.toLowerCase().replace(/ё/g,'е').replace(/[«»„“”"]/g,'').replace(/\s+/g,' ').replace(/(\d)[ .](?=\d\d\d(?!\d))/g,'$1').trim();
+    const reset=/^(заново|новый подбор|сброс)(\s|$)/.test(t);
+    if(reset)base=empty();
+    const changes={};
     const spoken=/(?:вдвоем|втроем|вчетвером|впятером|вшестером|всемером|ввосьмером|вдесятером|вдвенадцатером|двое|трое|четверо|пятеро|шестеро|семеро|восьмеро|в одиночку|один еду)/.test(t);
     numberWords.forEach((v,i)=>{if(i)t=t.replace(new RegExp('(^|[^а-я])(?:'+v+')(?![а-я])','g'),'$1'+(i<=20?i:(i-18)*10))});
     t=t.replace(/(\d0)\s+([1-9])(?=\s*тыс)/g,(_,a,b)=>+a + +b);
@@ -106,14 +149,28 @@ const Picker=(()=>{
       if(Number.isSafeInteger(amount))changes.money=amount;
       t=t.replace(money[0],' ');
     }
+    t=t.replace(/(\d+) из них (дет|ребен)/g,'из них $1 $2');
     const group=[...t.matchAll(/(\d{1,2})\s*(?:взросл|ребен|дет|ребят|малыш|подрост)/g)];
     const count=t.match(/(?:^|\D)(\d{1,3})\s*(?:чел|ч\b|гост|персон|друз|участ|люд|мест|едок|нас|душ)/)||t.match(/(?:нас|будет|будем|компани[а-я]* из|едем|на|для|теперь|собираемся|стало)\s+(\d{1,2})(?!\d|\s*см)/)||t.match(/^\s*(\d{1,2})(?:\s|[,.;!?]|$)/)||(spoken?t.match(/(\d{1,2})/):null);
-    if(group.length)changes.n=group.reduce((n,x)=>n+Number(x[1]),0);
+    if(count&&/из них|в том числе/.test(t))changes.n=+count[1];
+    else if(group.length)changes.n=group.reduce((n,x)=>n+Number(x[1]),0);
     else if(count)changes.n=+count[1];
     if(/пеш|рюкзак|поход|без машин|на велосипед|пешая/.test(t))changes.trip='walk';
     else if(/дач|загородн|двор|у дома|на участке/.test(t))changes.trip='country';
     else if(/машин|авто|багажник|тачке|на такси|за рулем/.test(t))changes.trip='car';
-    let meat=/шашлык|шампур|люля/.test(t)&&!/(без|не хотим|убери)\s+(шашлык|шампур)/.test(t);
+    const modelName=/профи(?![а-я])/.test(t)?'p':/дипломат/.test(t)?'d':/складе?н/.test(t)?'s':null;
+    const owner=ownership(t,base,modelName);
+    if(owner)changes.own=owner;
+    t=t.replace(/мангал и (шампуры|решетка) (?:уже )?есть/g,'мангал есть, $1 есть')
+      .replace(/есть и мангал и (шампуры|решетка)/g,'мангал есть, $1 есть')
+      .replace(/(шампуры|решетка) (?:и |, )?(шампуры|решетка) (?:уже )?есть/g,'$1 есть, $2 есть')
+      .replace(/(шампуры|решетка) тоже(?: есть)?/g,'$1 есть');
+    for(const [key,term] of [['haveSk','шампур[а-я]*'],['haveGrid','решетк[а-я]*']]){
+      const mine=new RegExp('(?:свои|своя|есть|свои есть|уже купили|не нужны|не нужна) '+term+'|'+term+' (?:у (?:нас|меня) )?(?:уже )?(?:есть|свои|своя|не нужн[аы]|куплены|куплена)','g');
+      if(mine.test(t)){changes[key]=true;t=t.replace(mine,' ')}
+      else if(new RegExp('(?:нужн[аы]|только|докупить) '+term+'|'+term+' (?:нет|нужн[аы])|добавь '+term).test(t))changes[key]=false;
+    }
+    let meat=/шашлык|шампур|люля|мясо/.test(t)&&!/(без|не хотим|убери)\s+(шашлык|шампур)/.test(t);
     let grill=/грил|решет|рыб|овощ|стейк|гриб|барбекю|бургер|bbq/.test(t)&&!/(?:без|убери|убрать|не нужны|не нужна)\s+(овощ|решет|грил|рыб)/.test(t);
     if(/без огня|без костра|огонь нельзя|нельзя (?:разве|жарить)|запрет на огонь|без розжига|огонь запрещ|нельзя разводить огонь|без открытого огня|бутерброд|только холодн/.test(t))changes.food='cold';
     else if(/казан|плов|уха(?![а-я])/.test(t))changes.food='pot';
@@ -125,14 +182,14 @@ const Picker=(()=>{
     }else if(/(?:без|убери|убрать)\s+(овощ|решет|грил|рыб)/.test(t))changes.food='meat';
     else if(/(?:без|убери|убрать)\s+(шашлык|шампур)/.test(t))changes.food='grill';
     if(/столик|полк[аиу]/.test(t))changes.table=!/без стол|убери|не нуж|не надо/.test(t);
-    if(/мангал.{0,12}есть|есть.{0,15}(?:мангал|дипломат|складень)|свой мангал|без мангала|у (?:нас|меня) .{0,8}(?:дипломат|складень)|только аксессуар/.test(t)||base.own==='unknown'){
-      changes.own=/профи/.test(t)?'p':/дипломат/.test(t)?'d':/складе?н/.test(t)?'s':'unknown';
-    }
-    if(/нужен (?:новый )?мангал|мангала нет|с мангалом/.test(t))changes.own='new';
+    if(/только (?:докупить )?(?:крышк|столик)/.test(t)){
+      changes.onlyExtras=true;
+      if(!base.food)changes.food='mix';
+    }else if(changes.food&&base.onlyExtras)changes.onlyExtras=false;
+    if(/друг(?:ая модель|ой мангал)|не знаю модел|модель не знаю/.test(t)&&(changes.own??base.own)!=='new')changes.own='other';
     if(/крышк/.test(t))changes.lid=!/(?:без|убери|убрать|не нужна)\s+крыш/.test(t);
     if(/нержав|нерж\.?|обычн[а-я]* стал|эмал/.test(t))changes.steel=!/без нерж|не из нерж|обычн[а-я]* стал|эмал/.test(t);
-    const modelName=/профи/.test(t)?'p':/дипломат/.test(t)?'d':/складе?н/.test(t)?'s':null;
-    if(modelName&&(!changes.own||changes.own==='new')&&base.own!=='unknown')changes.series=modelName;
+    if(modelName&&(changes.own??base.own)==='new')changes.series=modelName;
     if(/любая модель|любой мангал|все модели/.test(t))changes.series=null;
     const addCodes=[];
     if(/огнив|вечн[а-я]* спичк/.test(t))addCodes.push(7);
@@ -140,47 +197,51 @@ const Picker=(()=>{
     if(/сумк[а-я]* (?:для дров|переноск)|переноск[а-я]* для дров/.test(t))addCodes.push(108);
     if(/деревянн[а-я]* ручк/.test(t))addCodes.push(34);
     if(/делитель|разделитель/.test(t))addCodes.push((changes.steel??base.steel)?57:22);
-    let keys=Object.keys(changes);
-    const follow=/^(а |теперь|и |еще|поменяй|давай|сделай|замени|добав|лучше|вместо|если|увелич|остав|убери|хочу подешевле)/.test(t);
-    const fresh=!waiting&&!follow&&keys.length>=2&&(keys.includes('n')||keys.includes('trip')&&keys.includes('money'));
-    const state={...(fresh?empty():base),...changes};
+    const keys=Object.keys(changes);
+    const state=normalize({...base,...changes});
     if(state.n<1||state.n>999)state.n=null;
-    if(changes.own&&changes.own!=='new'){delete state.series;if(state.pins)state.pins=state.pins.filter(id=>!packMap.has(id))}
     for(const id of addCodes)state.pins=pin(state,id,/убери|убрать|без огнива|без лопатки|без сумки/.test(t)).pins;
     if(changes.series&&state.pins)state.pins=state.pins.filter(id=>!packMap.has(id));
-    return {state,understood:!!keys.length||!!addCodes.length};
+    for(const [key,id] of [['table',31],['lid',46]])if(changes[key]===false&&state.pins)state.pins=state.pins.filter(i=>slot(i)!==slot(id));
+    const children=group.filter(x=>/ребен|дет|малыш|подрост/.test(x[0])).reduce((sum,x)=>sum+Number(x[1]),0);
+    return {state,understood:reset||!!keys.length||!!addCodes.length,children:group.length?children:undefined};
   }
   function missing(s){
+    if(s.food==='cold'||s.own==='other')return null;
+    if(s.own==='unknown')return 'own';
     if(!s.n)return 'n';
     if(s.money==null)return 'money';
-    if(s.food==='cold')return null;
     if(!s.trip)return 'trip';
-    if(!s.food)return 'food';
-    if(s.own==='unknown')return 'own';
+    if(!s.food&&!s.onlyExtras)return 'food';
     return null;
   }
 
   function match(s,inventory=items){
+    s=normalize(s);
     const need=missing(s);
     const result={need,sets:[],min:null,next:null,reason:''};
     const fail=reason=>({...result,reason});
     if(need)return result;
     if(s.food==='cold')return fail('Без огня набор для мангала не понадобится. В каталоге можно посмотреть другие принадлежности для пикника.');
-    const own=s.own!=='new', withSk=['meat','mix'].includes(s.food),withGrid=['grill','mix'].includes(s.food);
+    if(s.own==='other')return fail('Для точного подбора нужны длина и ширина жаровни. Сверьте их с размерами аксессуаров в каталоге или уточните у менеджера, что подойдёт. Мангал в покупку не добавляем.');
+    const own=s.own!=='new', withSk=!s.onlyExtras&&!s.haveSk&&['meat','mix'].includes(s.food),withGrid=!s.onlyExtras&&!s.haveGrid&&['grill','mix'].includes(s.food);
     if(s.trip==='walk'&&!own)return fail('Походного гриля сейчас нет в наличии. Самый лёгкий из доступных мангалов весит 8,2 кг. Если на месте уже есть мангал, подберу только принадлежности.');
-    if(s.n>13)return fail('Самая большая складная модель вмещает 13 шампуров. Для такой компании стоит обсудить с менеджером несколько мангалов или готовку в несколько заходов.');
-    if(own&&s.n>8&&s.own!=='p')return fail('На вашем мангале помещается до 8 шампуров. Для такой компании понадобится несколько заходов. Могу подобрать мангал побольше.');
+    if(!own&&s.n>13)return fail('Самая большая складная модель вмещает 13 шампуров. Для такой компании стоит обсудить с менеджером несколько мангалов или готовку в несколько заходов.');
     const stock=inventory===items?byId:new Map(inventory.map(p=>[p.id,p]));
     const pinned=[...new Set(s.pins||[])];
     if(pinned.some(id=>!(stock.get(id)?.stock>0)))return fail('Выбранного товара нет в наличии. Уберите его из условий, чтобы посмотреть другие варианты.');
+    const mismatch=own&&pinned.find(id=>blocked(s,id));
+    if(mismatch!==false&&mismatch!==undefined)return fail('Товар «'+get(mismatch).name+'» не подходит к вашей модели. Уберите его из выбранных товаров.');
     const fixed=pinned.find(id=>packMap.has(id));
     const extra=pinned.filter(id=>!packMap.has(id));
+    if(own&&!withSk&&!withGrid&&(s.onlyExtras||s.food!=='pot')&&!s.table&&!s.lid&&!extra.length)
+      return {...fail(s.onlyExtras?'Выберите дополнения к своему мангалу.':'Мангал и все нужные принадлежности у вас уже есть. Можно рассчитать продукты для поездки.'),complete:true};
     const part=(id)=>extra.find(x=>slot(x)===slot(id))??id;
     const variants=[];
     let suitable=false;
     for(const m of families){
       const index=m.index;
-      if(s.n>m.cap||!!s.steel!==m.steel)continue;
+      if((!own&&s.n>m.cap)||!!s.steel!==m.steel)continue;
       if(own&&(fixed!==undefined||s.own!==m.code)||!own&&s.series&&m.code!==s.series)continue;
       if(fixed!==undefined&&packMap.get(fixed).model!==m)continue;
       if(extra.some(id=>fitMap.has(id)&&!fitMap.get(id).includes(index)))continue;
@@ -188,15 +249,16 @@ const Picker=(()=>{
       if(extra.some(id=>[60,66].includes(id))&&!s.lid&&!extra.some(id=>slot(id)===slot(m.lid))&&fixed==null&&!own)continue;
       suitable=true;
       const required=new Map();
-      if(withSk)required.set(part(m.sk),Math.ceil(s.n/6));
+      if(withSk)required.set(part(m.sk),Math.ceil(Math.min(s.n,m.cap)/6));
       if(withGrid)required.set(m.grid,1);
-      if(s.food==='pot')required.set(part(m.plate),1);
+      if(s.food==='pot'&&!s.onlyExtras)required.set(part(m.plate),1);
       if(s.table)required.set(part(m.table),1);
       if(s.lid)required.set(part(m.lid),1);
       for(const id of extra)if(!required.has(id))required.set(id,1);
       const options=[];
       for(const [base,inc] of own?[[null,[]]]:m.packs){
         if(fixed!=null&&fixed!==base)continue;
+        if(inc.some(id=>(s.haveSk&&slot(id)===slot(15))||(s.haveGrid&&slot(id)===slot(26))))continue;
         if(fixed==null&&inc.some(id=>!required.has(id)))continue;
         if(inc.some(id=>[...required.keys()].some(x=>slot(x)===slot(id)&&x!==id)))continue;
         const remaining=new Map(required);
@@ -218,7 +280,7 @@ const Picker=(()=>{
       if(!options.length)continue;
       options.sort((a,b)=>a.total-b.total||a.lines.length-b.lines.length);
       const best=options[0],loose=options.find(x=>!x.ready);
-      variants.push({...best,model:m,index,own,saved:loose?loose.total-best.total:0});
+      variants.push({...best,model:m,index,own,batches:Math.ceil(s.n/m.cap),saved:loose?loose.total-best.total:0});
     }
     variants.sort((a,b)=>a.total-b.total);
     if(!variants.length)return fail(!suitable
@@ -231,6 +293,6 @@ const Picker=(()=>{
     return result;
   }
   return {parse,match,missing,items,models,initial,empty,meals,travel,owners,fmt,ppl,price,
-    groups,lookup,groupOf,fitMap,packMap,slot,get,pin,families};
+    normalize,blocked,groups,lookup,groupOf,fitMap,packMap,slot,get,pin,families};
 })();
 if(typeof module!=='undefined')module.exports=Picker;

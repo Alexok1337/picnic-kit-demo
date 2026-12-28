@@ -274,3 +274,121 @@ dialog:has(#catList){width:min(930px,95vw);max-height:93dvh}
 .objects.realItems{gap:4%;padding:45px 8% 12px;mix-blend-mode:normal}
 .objects.realItems img{height:94%;width:auto;max-width:29%;margin:0;object-fit:contain;filter:drop-shadow(0 3px 4px #0f20151a)}
 @media(max-width:700px){.objects.realItems{padding:42px 6% 9px}}
+
+/* Выбор своего мангала и состав покупки */
+.hero .wrap{padding-block:clamp(30px,3vw,54px)}
+.hero p{margin-bottom:20px}
+#request{max-width:1000px}
+.compose{max-width:814px}
+.tripExtras,#mode,.segments,.calcSwitch{display:flex;align-items:center}
+.tripExtras,#mode{flex-wrap:wrap;gap:12px}
+.tripExtras{margin-top:14px;gap:18px}
+.segments,.calcSwitch,.modelChip{background:#10231cdf;color:white;border:1px solid #ffffff79;border-radius:26px;min-height:44px}
+.segments{padding:3px}
+.segments button,.calcSwitch{padding:0 16px;min-height:37px;font-size:.92rem;font-weight:600;line-height:1.2}
+.segments button{border-radius:24px}
+.segments button[aria-pressed=true]{background:#fff;color:#194633}
+.segments .ico{width:16px;stroke-width:2.5}
+.segments button[aria-pressed=false]:hover,.calcSwitch:hover,.modelChip:hover{color:white;background:#2c463d}
+.calcSwitch{gap:10px;min-height:45px}
+.calcSwitch span{display:inline-block;width:34px;background:#819188;padding:3px;border-radius:20px;flex-shrink:0}
+.calcSwitch span:before{content:'';display:block;width:15px;height:15px;border-radius:100%;background:#fff}
+.calcSwitch[aria-checked=true] span{background:#e75a1d}
+.calcSwitch[aria-checked=true] span:before{margin-left:auto}
+.models{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));max-width:640px}
+.models button{justify-content:flex-start;line-height:1.4;padding:14px}
+.receipt{min-height:44px}
+.receipt b{white-space:nowrap;margin-left:auto}
+.receipt .link{margin:0}
+.receipt small,.qty small{display:block;color:var(--muted);font-size:.87rem;font-weight:450;margin-top:3px}
+.sum strong{white-space:nowrap}
+.toggle[aria-pressed=true]{border-color:#46765c;background:#dfecdf}
+@media(min-width:851px){
+  .cards:has(>.card:only-child){grid-template-columns:minmax(0,1fr)}
+  .cards>.card:only-child{display:grid;grid-template-columns:40% minmax(0,1fr)}
+  .card:only-child .stage{height:100%;min-height:295px;position:relative}
+  .card:only-child .objects{position:absolute;height:245px;max-height:100%}
+  .card:only-child .objects .photo{height:auto;max-width:32%}
+  .card:only-child .objects .main{width:42%;max-width:42%}
+  .card:only-child .inner{padding:26px 30px}
+}
+/* Продукты */
+#pantry{scroll-margin:12px}
+.pan{margin-top:24px;padding:24px 28px;border:1px solid #ccddce;border-radius:20px;background:#fff}
+.panTitle,.panBottom,.people,.people label,.alcCount,.alcToggle{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.panTitle,.panBottom{justify-content:space-between}
+.panTitle h2,.pan h2{font-size:clamp(1.35rem,2.1vw,1.8rem)}
+.pan label{font-size:.93rem;font-weight:550}
+.people{margin:18px 0 11px;gap:10px 24px}
+.people span{color:var(--muted);font-size:.94rem}
+.pan p{max-width:800px}
+.pan input[type=number]{background:#fafbf9;border:1px solid #ced8d0;padding:10px;border-radius:10px;font-size:1rem;min-height:42px;width:78px;font-variant-numeric:tabular-nums}
+.foodRow{display:grid;grid-template-columns:minmax(180px,1.7fr) minmax(145px,1fr) minmax(180px,1fr) minmax(110px,.9fr);align-items:center;gap:18px;border-top:1px solid var(--line);padding:11px 0}
+.foodRow strong{font-size:.95rem;line-height:1.35;font-weight:580}
+.foodRow label{display:flex;align-items:center;gap:7px;min-width:0}
+.foodRow input[type=number]{width:min(65%,120px);min-width:0}
+.foodRow label span{font-size:.89rem;white-space:nowrap;color:var(--muted)}
+.qty,.colNames span:last-child{text-align:right}
+.qty{font-weight:650;color:var(--green);font-variant-numeric:tabular-nums}
+.colNames{border:0;font-size:.88rem;color:var(--muted);margin:14px 0 1px;padding:8px 0}
+.alcToggle{padding-top:18px;border-top:1px solid var(--line);cursor:pointer}
+.alcCount{margin:14px 0 2px}
+#adultOnly .foodRow{border:0}
+.panBottom{padding-top:17px;border-top:1px solid var(--line);margin-top:20px}
+.panBottom strong{display:block;font-size:1.08rem;margin-bottom:5px}
+.panBottom .go{min-height:45px}
+.pan>p+.go{margin-top:12px}
+@media(max-width:850px){
+  .tripExtras{gap:10px}
+  .pan{padding:16px}
+  .foodRow{gap:8px;grid-template-columns:1.2fr 1fr 1fr .8fr}
+  .foodRow label{gap:5px}
+  .foodRow input[type=number]{width:75px}
+  .foodRow label:nth-child(3) input{width:90px}
+}
+@media(max-width:700px){
+  .tripExtras{gap:9px;margin-top:10px}
+  #mode,.segments,.calcSwitch{width:100%}
+  #mode{gap:8px}
+  .segments button,.calcSwitch{gap:5px;padding:0 4px;font-size:clamp(.8rem,3.54vw,.93rem)}
+  .segments button{flex:1}
+  .segments .ico{width:13px}
+  .calcSwitch{gap:9px}
+  .modelChip{width:100%;min-height:39px}
+  #chips{display:flex;flex-wrap:wrap;gap:7px}
+  #chips .chip:not(.add){flex:1 1 43%;max-width:none;min-height:40px}
+  #chips .chip:nth-child(1),#chips .chip:nth-child(2){flex:1 1 33%}
+  #chips .chip.add{order:0}
+  #chips .chip:nth-child(3),#chips .chip:nth-child(4){order:2}
+  .models{grid-template-columns:1fr}
+  .pan{padding:15px 13px}
+  .panTitle{gap:7px}
+  .panTitle .outline{font-size:.82rem;padding:0 9px;min-height:36px}
+  .people{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
+  .people label{display:grid;gap:5px;font-size:.86rem}
+  .people label input[type=number]{width:100%}
+  .people #kidPortion{grid-column:1/-1;display:flex}
+  .people #kidPortion input{width:72px}
+  .people #guests{grid-column:1/-1;font-size:.86rem}
+  .foodRow{grid-template-columns:1fr 1.16fr;gap:10px}
+  .foodRow strong{grid-column:1/-1;font-size:.97rem}
+  .foodRow label{flex-wrap:wrap;gap:3px}
+  .foodRow input[type=number],.foodRow label:nth-child(3) input{width:calc(100% - 39px);padding:9px 5px}
+  .foodRow label span{font-size:.81rem}
+  .qty{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:4px;text-align:left;background:#f0f5ef;border-radius:8px;padding:8px 10px}
+  .qty:before{content:'На всех';font-size:.84rem;font-weight:500}
+  .qty small{margin:0}
+  .colNames{margin-top:10px}
+  .colNames span:first-child,.colNames span:last-child{display:none}
+  .alcCount{display:grid;grid-template-columns:1fr 75px}
+  .panBottom .go{width:100%}
+  .sum{font-size:1.07rem}
+  .title h2{flex:1}
+  .receipt{gap:6px}
+}
+@media(max-width:359px){
+  .segments button,.calcSwitch{font-size:.77rem}
+  .segments button .ico{display:none}
+  .pan .foodRow label span{font-size:.75rem}
+  .title .tools button{padding-inline:7px}
+}

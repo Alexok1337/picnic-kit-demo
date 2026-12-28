@@ -27,17 +27,21 @@ document.querySelectorAll('[data-icon]').forEach(x=>x.innerHTML=icon(x.dataset.i
 const button=(act,label,value='',cls='outline')=>'<button type="button" class="'+cls+'" data-act="'+act+'" data-val="'+value+'">'+label+'</button>';
 const query=$('#query'), dialog=$('#dialog'),modal=$('#modal');
 let first=true;
+const pantry=Groceries.attach({
+  getTrip:()=>state,
+  changeGuests:n=>{first=false;state={...state,n};status='';render();updateLink()},
+  copy
+});
 let state={...initial}, result, selected, status='',waiting=false, timer, back=null;
 const presets=[
   {...initial,n:2,money:15000,food:'meat'},
   {...initial,n:10,trip:'country',money:32000},
-  {...initial,n:4,money:6000,own:'d',food:'grill'},
   {...initial,n:6,money:10000},
   {...initial,n:6,trip:'country',money:35000,food:'meat',steel:true,lid:true}
 ];
-const choices={n:[2,4,6,8,10,12],money:[15000,20000,25000,30000,40000,Infinity],trip:Object.keys(travel),food:Object.keys(meals),own:['new','s','d','p'],table:[true,false]};
-const questions={n:'Сколько вас будет?',money:'В какой бюджет хотите уложиться?',trip:'Как доберётесь до места?',food:'Что будете готовить?',own:'Какой у вас мангал?',table:'Добавить навесные столики?'};
-const tips={n:'По числу гостей подберу размер жаровни и количество шампуров.',money:'Укажите сумму на весь комплект, без продуктов и угля.',trip:'Для пешего маршрута важен вес. Если мангал уже на месте, его можно исключить из подбора.',food:'Для шашлыка нужны шампуры, а для стейков, рыбы и овощей подойдёт решётка.',own:'Подберу только те аксессуары, которые подходят к вашей модели.',table:'Два столика крепятся по бокам мангала. На них можно поставить посуду и разложить продукты.'};
+const choices={n:[2,4,6,8,10,12],money:[15000,20000,25000,30000,40000,Infinity],trip:Object.keys(travel),food:Object.keys(meals),own:['s','d','p','other','unknown','new'],table:[true,false]};
+const questions={n:'Сколько вас будет?',money:'Сколько готовы потратить на снаряжение?',trip:'Как доберётесь до места?',food:'Что будете готовить?',own:'Какой мангал у вас уже есть?',table:'Добавить навесные столики?'};
+const tips={n:'По числу гостей подберу размер жаровни и количество шампуров.',money:'Укажите сумму на весь комплект, без продуктов и угля.',trip:'Для пешего маршрута важен вес. Если мангал уже на месте, его можно исключить из подбора.',food:'Для шашлыка нужны шампуры, а для стейков, рыбы и овощей подойдёт решётка.',own:'Подберём только аксессуары. Стоимость мангала в расчёт не входит.',table:'Два столика крепятся по бокам мангала. На них можно поставить посуду и разложить продукты.'};
 const defaults={n:'Сколько человек?',money:'Бюджет',trip:'Куда едем?',food:'Что готовим?'};
 function label(key,v){
   if(v==null)return defaults[key];
@@ -45,7 +49,12 @@ function label(key,v){
 }
 function desc(s,short=false){
   const words=['n','trip','food','money',...(s.own!=='new'?['own']:[]),...(s.table?['table']:[])].filter(k=>s[k]!=null).map(k=>label(k,s[k]));
-  if(s.steel)words.push('Нержавейка');
+  if(s.own==='unknown')words[words.indexOf(owners.unknown)]='Мангал уже есть';
+  if(s.own==='other')words[words.indexOf(owners.other)]='Мангал есть, модель не указана';
+  if(s.onlyExtras)words.push('Только дополнения');
+  if(s.haveSk)words.push('Свои шампуры');
+  if(s.haveGrid)words.push('Своя решётка');
+  if(s.steel)words.push(s.own==='new'?'Нержавейка':'Аксессуары из нержавейки');
   if(s.lid)words.push('С крышкой');
   if(s.series&&s.own==='new')words.push('«'+models[['s','d','p'].indexOf(s.series)].name+'»');
   if(short)for(const id of s.pins||[])words.push(get(id).name);
@@ -53,16 +62,17 @@ function desc(s,short=false){
 }
 function encode(s){
   const base=[s.n,s.money===Infinity?'any':s.money,s.trip,s.food,s.own,+s.table];
-  if(s.steel||s.lid||s.series||s.pins?.length)base.push(+!!s.steel,+!!s.lid,s.series||'',(s.pins||[]).join('.'));
+  if(s.steel||s.lid||s.series||s.pins?.length||s.haveSk||s.haveGrid||s.onlyExtras)base.push(+!!s.steel,+!!s.lid,s.series||'',(s.pins||[]).join('.'));
+  if(s.haveSk||s.haveGrid||s.onlyExtras)base.push(+!!s.haveSk,+!!s.haveGrid,+!!s.onlyExtras);
   return base.join('~')
 }
 function decode(k){
   if(typeof k!=='string')return;
-  const [n,b,trip,food,own,t,steel='0',lid='0',series='',ids='']=k.split('~');
-  if(!/^[1-9]\d{0,2}$/.test(n)||!(/^\d{1,12}$/.test(b)||b==='any')||!choices.trip.includes(trip)||!choices.food.includes(food)||!choices.own.includes(own)||![t,steel,lid].every(x=>['0','1'].includes(x)))return;
+  const [n,b,trip,food,own,t,steel='0',lid='0',series='',ids='',sk='0',grid='0',extras='0']=k.split('~');
+  if(!/^[1-9]\d{0,2}$/.test(n)||!(/^\d{1,12}$/.test(b)||b==='any')||!choices.trip.includes(trip)||!choices.food.includes(food)||!choices.own.includes(own)||![t,steel,lid,sk,grid,extras].every(x=>['0','1'].includes(x)))return;
   const pins=ids?ids.split('.').map(Number):[];
   if(!['','s','d','p'].includes(series)||pins.some(id=>!get(id))||new Set(pins.map(slot)).size!==pins.length)return;
-  return {n:+n,money:b==='any'?Infinity:+b,trip,food,own,table:t==='1',steel:steel==='1',lid:lid==='1',series,pins};
+  return Picker.normalize({n:+n,money:b==='any'?Infinity:+b,trip,food,own,table:t==='1',steel:steel==='1',lid:lid==='1',series,pins,haveSk:sk==='1',haveGrid:grid==='1',onlyExtras:extras==='1'});
 }
 function readFav(){try{const arr=JSON.parse(localStorage.getItem('picnic-favs')||'[]');return arr.filter(x=>decode(x.s)&&[0,1,2].includes(x.i)).slice(0,40)}catch{return []}}
 let favs=readFav();
@@ -70,17 +80,34 @@ const has=(i)=>favs.some(a=>a.s===encode(state)&&a.i===i);
 function mark(){ $('#num').hidden=!favs.length;$('#num').textContent=favs.length }
 function toast(msg){const t=$('#toast');t.hidden=false;t.textContent=msg;clearTimeout(timer);timer=setTimeout(()=>{t.hidden=true},2600)}
 function show(title,body,wide=false){
-  modal.innerHTML='<div class="head"><h2 id="modalTitle">'+title+'</h2><button aria-label="Закрыть" data-act="close">'+icon('x')+'</button></div>'+body;
+  modal.innerHTML='<div class="head"><h2 id="modalTitle">'+title+'</h2><button type="button" aria-label="Закрыть" data-act="close">'+icon('x')+'</button></div>'+body;
   dialog.classList.toggle('wide',wide);
   if(!dialog.open)dialog.showModal();
   dialog.scrollTop=0; modal.querySelector('button').focus({preventScroll:true});
 }
-function change(s,notice=''){
+function updateLink(){
+  if(!/^https?:$/.test(location.protocol))return;
+  const hash=state.n&&state.money!=null&&state.trip&&state.food?'#trip='+encode(state):'';
+  try{history.replaceState(null,'',location.pathname+location.search+hash)}catch{}
+}
+function change(s,notice='',reset=false,children){
   first=s===initial;
-  state={...s};status=notice;dialog.close(); render();
+  state=Picker.normalize(s);status=notice;dialog.close();query.value='';
+  render();pantry.refresh(reset,children);
+  if(reset&&first){try{history.replaceState(null,'',location.pathname+location.search)}catch{}}
+  else updateLink();
+}
+function ownerOptions(){
+  return '<div class="options models">'+choices.own.slice(0,4).map((v,j)=>button('set',j<3?models[j].name+' · '+models[j].len+' × 30 см':owners[v],'own-'+j,state.own===v?'selected':'')).join('')+'</div>';
+}
+function mode(){
+  const mine=state.own!=='new';
+  const selector=mine?'<button type="button" class="chip modelChip" data-act="edit" data-val="own">'+icon('own')+(state.own==='other'?'Другая модель':state.own==='unknown'?'Выбрать модель':owners[state.own].slice(5))+icon('down')+'</button>':'';
+  return '<div class="segments">'+['Нужен мангал','Мангал уже есть'].map((l,i)=>'<button type="button" data-act="mode" data-val="'+i+'" aria-pressed="'+(!!i===mine)+'">'+(!!i===mine?icon('check'):'')+l+'</button>').join('')+'</div>'+selector;
 }
 function chip(k){return button('edit',icon(k==='trip'?(state.trip||'car'):k)+label(k,state[k])+icon('down'),k,'chip')}
 function options(k){
+  if(k==='own')return ownerOptions();
   return '<div class="options">'+choices[k].map((v,j)=>button('set',label(k,v),k+'-'+j,state[k]===v?'selected':'')).join('')+'</div>';
 }
 function custom(k){
@@ -100,7 +127,9 @@ function visuals(x){
 }
 function detail(x){
   const m=x.model;
-  if(x.own)return 'Подбор для вашего мангала. '+(x.parts.some(z=>z.item.id===m.grid)?'Решётка закрывает жаровню '+m.len+' × 30 см.':'Сам мангал в стоимость не входит.');
+  if(x.own)return 'Мангал «'+m.name+'» у вас уже есть. В сумму входят только аксессуары.'+
+    (x.parts.some(z=>z.item.id===m.grid)?' Решётка под размер жаровни '+m.len+' × 30 см.':'')+
+    (x.batches>1&&!state.onlyExtras&&['mix','meat'].includes(state.food)?' За раз помещается до '+m.cap+' шампуров. На всю компанию придётся жарить в несколько заходов.':'');
   if(m.steel)return 'Модель из нержавеющей стали. Жаровня '+m.len+' × 30 см вмещает до '+m.cap+' шампуров. Сам мангал весит '+m.w+' кг.';
   return [
     'Самый лёгкий из трёх мангалов, весит '+m.w+' кг. В сложенном виде его толщина всего 4 см.',
@@ -109,38 +138,44 @@ function detail(x){
   ][x.index];
 }
 function parts(x){
+  if(x.own)return x.lines.map(({item,q})=>button('product','<span>'+item.name+(q>1?'<small>'+q+' уп. по '+fmt(item.price)+'</small>':'')+'</span><b>'+fmt(item.price*q)+'</b>'+icon('link','link'),item.id,'row receipt')).join('');
   return x.parts.map(({item,q,included})=>button('product',icon('check','check')+(q>1?q+' уп. × ':'')+item.name+icon('link','link'),item.stock?item.id:(included??item.id),'row')).join('')
 }
 function card(x,j){
   const m=x.model, on=has(x.index);
   let badge=result.sets.length===1?'Подходит вам':!j?'Выгоднее':x.index===1?'Проще чистить':'Вместительнее';
-  return '<article class="card"><div class="stage"><div class="badge">'+icon(j?'star':'leaf')+badge+'</div><button class="fav '+(on?'on':'')+'" aria-pressed="'+on+'" aria-label="'+(on?'Убрать из избранного':'В избранное')+' '+m.name+'" data-act="fav" data-val="'+x.index+'">'+icon('heart')+'</button>'+visuals(x)+'</div><div class="inner"><div class="meta"><h3>'+(x.own?'Для модели ':'')+'«'+m.name+'»</h3><span class="cost">'+fmt(x.total)+'</span></div><p>'+detail(x)+'</p><div class="contents">'+parts(x)+'</div>'+(x.saved?'<div class="fine">'+icon('check')+'Набором на '+fmt(x.saved)+' дешевле, чем по отдельности</div>':'')+'<div class="actions">'+button('details','Подробнее',j)+button('select','Выбрать',j,'go')+'</div></div></article>'
+  if(x.own)badge='Без мангала';
+  return '<article class="card"><div class="stage"><div class="badge">'+icon(j?'star':'leaf')+badge+'</div><button class="fav '+(on?'on':'')+'" aria-pressed="'+on+'" aria-label="'+(on?'Убрать из избранного':'В избранное')+' '+m.name+'" data-act="fav" data-val="'+x.index+'">'+icon('heart')+'</button>'+visuals(x)+'</div><div class="inner">'+(x.own?'<h3>Что докупить</h3>':'<div class="meta"><h3>«'+m.name+'»</h3><span class="cost">'+fmt(x.total)+'</span></div>')+'<p>'+detail(x)+'</p><div class="contents">'+parts(x)+'</div>'+(x.own?'<div class="sum"><span>За аксессуары</span><strong>'+fmt(x.total)+'</strong></div>':'')+(x.saved?'<div class="fine">'+icon('check')+'Набором на '+fmt(x.saved)+' дешевле, чем по отдельности</div>':'')+'<div class="actions">'+button('details','Подробнее',j)+button('select','Выбрать',j,'go')+'</div></div></article>'
 }
 function examples(){
-  return '<div class="helpbox"><h3>Попробуйте другие условия</h3><div class="scenarios">'+['Вдвоём до 15 000 ₽','На дачу вдесятером','Мангал уже есть','Бюджет 10 000 ₽','Нержавейка с крышкой'].map((l,i)=>button('preset',l,i)).join('')+button('clear','Свой вариант')+'</div></div>';
+  if(state.own!=='new')return '';
+  return '<div class="helpbox"><h3>Другие примеры подбора</h3><div class="scenarios">'+['Вдвоём до 15 000 ₽','На дачу вдесятером','Бюджет 10 000 ₽','Нержавейка с крышкой'].map((l,i)=>button('preset',l,i)).join('')+button('clear','Новый подбор')+'</div></div>';
 }
 function render(){
   result=match(state);
   const {need,sets,reason,next,min}=result;
   waiting=!!need;mark();
-  query.value=need?'':desc(state).replace(' ₽','\u00a0₽');
-  query.placeholder=need?questions[need]:'Например, теперь нас шестеро';
-  $('.clear').hidden=!!need;
+  query.placeholder=need?questions[need]:first?'Например, нас шестеро, едем на дачу…':'Что изменить? Например, «теперь нас шестеро»';
   fitQuery();
-  $('#chips').innerHTML=['n','trip','food','money',...(state.own!=='new'?['own']:[]),...(state.table?['table']:[])].map(chip).join('')+'<button type="button" class="chip add" aria-label="Дополнительные условия" title="Дополнительные условия" data-act="more">'+icon('plus')+'</button>';
+  $('#mode').innerHTML=mode();
+  $('#chips').innerHTML=['n','trip','food','money'].map(chip).join('')+'<button type="button" class="chip add" aria-label="Дополнительные условия" title="Дополнительные условия" data-act="more">'+icon('plus')+'</button>';
   let html=status?'<div class="notice">'+status+'</div>':'';
   if(need){
     html+='<div class="ask">'+icon('spark')+'<h2>'+questions[need]+'</h2><p>'+tips[need]+'</p>'+options(need)+custom(need)+'</div>';
   }else if(!sets.length){
-    html+='<div class="ask">'+icon('spark')+'<h2>'+(min?'В этот бюджет комплект не помещается':'Пока нет подходящего комплекта')+'</h2><p>'+reason+'</p><div class="options">'+(min?button('raise','Поднять бюджет до '+fmt(min),min):'')+(state.trip==='walk'||state.own!=='new'?button('edit','Уточнить модель','own'):'')+button('edit','Изменить условия','all')+button('manager','Спросить менеджера')+'</div></div>';
+    const cold=state.food==='cold',done=result.complete||cold;
+    const heading=result.complete&&state.onlyExtras?'Что докупить?':cold?'Можно обойтись без мангала':result.complete?'Всё нужное уже есть':state.own==='other'?'Уточните размер жаровни':min?'Не хватает '+fmt(min-state.money):'Пока нет подходящего комплекта';
+    const adjust=min?button('raise','Поднять бюджет до '+fmt(min),min):'';
+    const choose=state.own==='new'?button('mode','У меня есть мангал',1):button('edit','Уточнить модель','own');
+    html+='<div class="ask">'+icon('spark')+'<h2>'+heading+'</h2><p>'+reason+'</p><div class="options">'+adjust+(done?button('calc','Рассчитать продукты'):choose)+button('edit','Изменить условия','all')+(done?'':button('manager','Спросить менеджера'))+'</div></div>';
   }else{
-    html+='<div class="title"><h2>'+(sets.length===1?'Подходящий комплект':'Комплекты для вас')+'</h2><div class="tools">'+'<button data-act="share" aria-label="Скопировать ссылку" class="outline share">'+icon('share')+'Ссылка</button>'+(sets.length===2?button('compare',icon('compare')+'Сравнить'):'')+'</div></div>';
-    if(sets.length===1)html+='<div class="notice">'+(next?'Другой подходящий комплект стоит '+fmt(next)+'. '+button('raise','Показать оба',next,''):'Под ваши условия подходит один вариант.')+'</div>';
-    if(state.food==='pot')html+='<div class="notice">В комплект входит плита с отверстием 29 см. Казан вы привозите с собой.</div>';
+    html+='<div class="title"><h2>'+(sets[0].own?'Аксессуары для вашего мангала':sets.length===1?'Подходящий комплект':'Комплекты для вас')+'</h2><div class="tools">'+'<button data-act="share" aria-label="Скопировать ссылку" class="outline share">'+icon('share')+'Ссылка</button>'+(sets.length===2?button('compare',icon('compare')+'Сравнить'):'')+'</div></div>';
+    if(sets.length===1&&next)html+='<div class="notice">Другой подходящий комплект стоит '+fmt(next)+'. '+button('raise','Поднять бюджет до '+fmt(next),next,'')+'</div>';
+    if(state.food==='pot'&&!state.onlyExtras)html+='<div class="notice">В комплект входит плита с отверстием 29 см. Казан вы привозите с собой.</div>';
     html+='<div class="cards">'+sets.map(card).join('')+'</div>';
 
   }
-  $('#results').innerHTML=refinements()+html+examples();
+  $('#results').innerHTML=(need?'':refinements())+html+examples();
 }
 
 function edit(k){
@@ -177,7 +212,8 @@ function product(id){
   const item=get(id), pkg=packMap.get(id), model=pkg?.model;
   const uses=fitMap.get(id);
   const fixed=(state.pins||[]).includes(id);
-  const canPick=item.stock&&(!uses||uses.length);
+  const blocked=Picker.blocked(state,id);
+  const canPick=!blocked&&item.stock&&(!uses||uses.length);
   let help='';
   if(model){
     help='Жаровня '+model.len+' × 30 см, до '+model.cap+' шампуров. '+(model.steel?'Мангал из нержавеющей стали. ':'')+
@@ -188,16 +224,22 @@ function product(id){
   }else if(uses)help='Для стационарного мангала «Ферзь». Модель доступна только под заказ.';
   else if(item.stock)help='Дополнительный товар. Добавьте его к поездке, чтобы учесть стоимость в каждом варианте.';
   else help='Этот товар пока недоступен. В комплекты он не попадёт.';
+  if(blocked)help=blocked;
   const action=fixed?button('unpin','Убрать из подбора',id,'go'):canPick?button('pin',pkg?'Собрать с этой моделью':'Добавить в подбор',id,'go'):'';
   show(item.name,'<div class="product">'+itemPhoto(item)+'<div><span class="small">'+(item.stock?'В наличии в демо · '+item.stock+' шт.':'Нет в наличии')+'</span><h3>'+fmt(item.price)+'</h3><p>'+help+'</p>'+external(item)+'</div></div><div class="actions">'+(back?button('back','Назад'):'')+action+'</div>');
 }
 function refinements(){
   const additions=[];
+  if(state.onlyExtras)additions.push(button('allGear','Только дополнения'+icon('x'),'','picked'));
   if(state.series&&state.own==='new')additions.push(button('seriesOff','«'+models[['s','d','p'].indexOf(state.series)].name+'»'+icon('x'),'','picked'));
   for(const id of state.pins||[])additions.push(button('unpin',get(id).name+icon('x'),id,'picked'));
-  return '<div class="refine"><div class="refButtons">'+['steel','lid','table'].map(key=>{
-    const text={steel:'Нержавейка',lid:'Крышка',table:'Столики'}[key];
-    return '<button class="toggle" type="button" aria-pressed="'+!!state[key]+'" data-act="toggle" data-val="'+key+'">'+icon(state[key]?'check':'plus')+text+'</button>'
+  const keys=state.food==='cold'||state.own==='other'?[]:[
+    ...(!state.onlyExtras&&(['mix','meat'].includes(state.food)||state.haveSk)?['haveSk']:[]),
+    ...(!state.onlyExtras&&(['mix','grill'].includes(state.food)||state.haveGrid)?['haveGrid']:[]),
+    ...(state.own==='new'||state.lid||state.table||state.food==='pot'||state.steel?['steel']:[]),'lid','table'];
+  return '<div class="refine"><div class="refButtons">'+keys.map(key=>{
+    const text={steel:'Нержавейка',lid:'Крышка',table:'Столики',haveSk:'Свои шампуры',haveGrid:'Своя решётка'}[key];
+    return '<button class="toggle" type="button" aria-pressed="'+!!state[key]+'" data-act="toggle" data-val="'+key+'">'+icon(state[key]?'check':key.startsWith('have')?'own':'plus')+text+'</button>'
   }).join('')+button('catalog',icon('grid')+'Каталог · '+items.length,'','catalogLink')+'</div>'+(additions.length?'<div class="pinned">'+additions.join('')+button('clearPins','Снять выбор','','removeAll')+'</div>':'')+'</div>';
 }
 function comparison(){
@@ -205,8 +247,8 @@ function comparison(){
   const row=(name,fn)=>'<div class="compare"><span>'+name+'</span>'+[a,b].map(x=>'<span>'+fn(x)+'</span>').join('')+'</div>';
   show('Чем отличаются комплекты','<p class="summary">С мангалом «'+a.model.name+'» вы сэкономите '+fmt(b.total-a.total)+'. '+(b.index===1?'У «Дипломата» есть съёмный колосник. Его удобно вынимать вместе с золой.':'У второй модели жаровня длиннее на 26 см.')+'</p>'+
     row('Мангал',x=>'<strong>'+x.model.name+'</strong>')+row('Размер жаровни',x=>x.model.len+' × 30 см')+row('Вес мангала',x=>x.model.w+' кг')+row('Материал',x=>x.model.steel?'Нержавейка':'Сталь с эмалью')+row('Шампуров за раз',x=>'До '+x.model.cap)+row('Колосник',x=>x.index?'Съёмный':'Нет')+
-    (['meat','mix'].includes(state.food)?row('Шампуры',x=>Math.ceil(state.n/6)*6+' шт. по '+(x.parts.some(z=>z.item.id===34)?60:45)+' см'):'')+
-    (['grill','mix'].includes(state.food)?row('Решётка',x=>'30 × '+x.model.len+' см'):'')+
+    (!state.haveSk&&['meat','mix'].includes(state.food)?row('Шампуры',x=>Math.ceil(state.n/6)*6+' шт. по '+(x.parts.some(z=>z.item.id===34)?60:45)+' см'):'')+
+    (!state.haveGrid&&['grill','mix'].includes(state.food)?row('Решётка',x=>'30 × '+x.model.len+' см'):'')+
     (state.food==='pot'?row('Плита',()=> 'Под казан 29 см'):'')+
     (state.lid?row('Крышка',()=> 'В комплекте'):'')+(state.table?row('Столики',()=> '2 шт.'):'')+
     row('Итого',x=>fmt(x.total))+
@@ -218,7 +260,7 @@ function bill(x){
 }
 function details(j){
   const x=result.sets[j];selected=x;
-  show('Комплект «'+x.model.name+'»',bill(x)+'<p class="small">'+(x.own?'Мангал у вас уже есть. ':'Чехол и кочерга идут с мангалом. ')+(x.ready?'В цене уже учтена комплектация заводского набора. ':'')+(state.food==='pot'?'Понадобится свой казан. ':'')+'Продукты, уголь и доставку в сумму не включали.</p><div class="actions">'+button('edit',state.table?'Убрать столики':'Добавить столики','table')+button('select','Выбрать',j,'go')+'</div>');
+  show(x.own?'Только аксессуары':'Комплект «'+x.model.name+'»',bill(x)+'<p class="small">'+(x.own?'Мангал у вас уже есть. ':'Чехол и кочерга идут с мангалом. ')+(x.ready?'В цене уже учтена комплектация заводского набора. ':'')+(state.food==='pot'?'Понадобится свой казан. ':'')+'Продукты, уголь и доставку в сумму не включали.</p><div class="actions">'+button('edit',state.table?'Убрать столики':'Добавить столики','table')+button('select','Выбрать',j,'go')+'</div>');
 }
 function requestManager(x){
   selected=x;
@@ -227,18 +269,20 @@ function requestManager(x){
 function prepare(){
   if(!$('#agree')?.checked)return;
   const x=selected;
-  const message='Здравствуйте! '+(x?'Хочу уточнить наличие и цену комплекта.':'Помогите подобрать комплект для выезда.')+'\n\n'+desc(state,true)+'\n\n'+(x?x.lines.map(({item,q})=>item.name+' ('+q+' шт.) '+fmt(item.price*q)+'\n'+item.url).join('\n')+'\n\nИтого '+fmt(x.total):result.reason);
-  show('Сообщение для менеджера','<p class="hint">Проверьте текст. Вы можете скопировать его и отправить самостоятельно.</p><textarea id="message" rows="9" aria-label="Сообщение"></textarea><div class="actions">'+button('close','Закрыть')+button('copy','Скопировать','','go')+'</div>');
+  const message='Здравствуйте! '+(state.own!=='new'?'Мангал у меня уже есть. '+(x?'Хочу уточнить наличие и цену аксессуаров.':'Помогите подобрать аксессуары.'):x?'Хочу уточнить наличие и цену комплекта.':'Помогите подобрать комплект для выезда.')+'\n\n'+desc(state,true)+'\n\n'+(x?x.lines.map(({item,q})=>item.name+(q>1?' × '+q:'')+' · '+fmt(item.price*q)+'\n'+item.url).join('\n')+'\n\nИтого '+fmt(x.total):result.reason);
+  show('Сообщение для менеджера','<p class="hint">Проверьте текст. Вы можете скопировать его и отправить самостоятельно.</p><textarea id="message" rows="9" aria-label="Сообщение"></textarea><div class="actions">'+button('close','К подбору')+button('copy','Скопировать','','go')+'</div>');
   $('#message').value=message;
 }
-async function copy(txt,btn){
+async function copy(txt,btn,notice='Ссылка на подбор скопирована'){
   try{
     await navigator.clipboard.writeText(txt);
-    if(dialog.open)btn.textContent='Скопировано';else toast('Ссылка на подбор скопирована');
+    if(dialog.open)btn.textContent='Скопировано';else toast(notice);
   }catch{
-    if(!$('#message'))show('Ссылка на подбор','<textarea id="message" rows="4" readonly aria-label="Ссылка"></textarea>');
+    if(!dialog.open||!$('#message'))show(btn.id==='copyFood'?'Список покупок':'Ссылка на подбор','<textarea id="message" rows="7" readonly aria-label="Текст для копирования"></textarea>');
     const ta=$('#message');ta.value=txt;ta.focus();ta.select();
-    if(!document.execCommand('copy'))ta.insertAdjacentHTML('beforebegin','<p>Скопируйте выделенный текст.</p>');
+    let copied=false;
+    try{copied=document.execCommand('copy')}catch{}
+    if(!copied)ta.insertAdjacentHTML('beforebegin','<p>Скопируйте выделенный текст.</p>');
     else if(btn.isConnected)btn.textContent='Скопировано';
   }
 }
@@ -246,7 +290,7 @@ function saved(){
   const list=favs.map((r,j)=>{
     const s=decode(r.s),x=match(s).sets.find(x=>x.index===r.i);
     if(!x)return '';
-    return '<div class="line"><div>«'+x.model.name+'» · '+fmt(x.total)+'<small>'+desc(s,true)+'</small></div>'+button('load','Открыть',j,'go')+'<button data-act="remove" data-val="'+j+'" aria-label="Удалить из избранного">'+icon('x')+'</button></div>';
+    return '<div class="line"><div>'+(x.own?'Аксессуары для модели ':'')+'«'+x.model.name+'» · '+fmt(x.total)+'<small>'+desc(s,true)+'</small></div>'+button('load','Открыть',j,'go')+'<button data-act="remove" data-val="'+j+'" aria-label="Удалить из избранного">'+icon('x')+'</button></div>';
   }).join('');
   show('Избранное',list?'<p class="hint">Комплекты хранятся в этом браузере.</p>'+list:'<p>Здесь появятся комплекты, которые вы отметите сердечком.</p>'+button('close','К подбору','','go'));
 }
@@ -255,12 +299,12 @@ function saveFav(){
   mark()
 }
 function about(){
-  show('Как работает подбор','<p>Напишите, сколько вас, куда поедете, что будете готовить и сколько готовы потратить. Можно менять по одному условию. Попробуйте написать «А если нас десять?» или «У нас уже есть Складень».</p><p>Для шашлыка считаем по шампуру на человека. Для овощей и рыбы подбираем решётку по размеру жаровни. Сравниваем цены готового набора и отдельных товаров. Из подходящих вариантов показываем два самых доступных с разными мангалами.</p><p>В каталоге '+items.length+' товаров. Чтобы взять конкретный набор или добавить аксессуар, откройте его карточку. Товары под заказ в подбор не попадут.</p><p>В этом демо текст разбирается по ключевым словам. Условия можно уточнить кнопками. Подбор работает в браузере без подключения к ИИ и CRM.</p><p class="small">Независимая демонстрация для KOLUNDROV. Это не магазин. Названия, цены и фото в карточках взяты из <a href="https://kolundrov.ru/catalog/" target="_blank" rel="noopener noreferrer">открытого каталога производителя</a>. Иллюстрации комплектов примерные. Остатки тестовые. Перед покупкой проверьте цены и наличие в магазине.</p>'+button('close','Понятно','','go'));
+  show('Как работает подбор','<p>Напишите, сколько вас, куда поедете, что будете готовить и сколько готовы потратить. Можно менять по одному условию. Попробуйте написать «А если нас десять?» или «У нас уже есть Складень».</p><p>Если мангал есть, выберите свою модель и отметьте, какие принадлежности уже куплены. Для шашлыка считаем по шампуру на человека в пределах вместимости мангала. Для овощей и рыбы подбираем решётку по размеру жаровни. Сравниваем цены готового набора и отдельных товаров. Из подходящих вариантов показываем два самых доступных с разными мангалами.</p><p>В каталоге '+items.length+' товаров. Чтобы взять конкретный набор или добавить аксессуар, откройте его карточку. Товары под заказ в подбор не попадут.</p><p>Калькулятор продуктов включается отдельно. Меняйте порции, укажите свои цены и скопируйте список покупок. Ссылка на подбор и избранное сохраняют только снаряжение.</p><p>В этом демо текст разбирается по ключевым словам. Условия можно уточнить кнопками. Подбор работает в браузере без подключения к ИИ и CRM.</p><p class="small">Независимая демонстрация для KOLUNDROV. Это не магазин. Названия, цены и фото в карточках взяты из <a href="https://kolundrov.ru/catalog/" target="_blank" rel="noopener noreferrer">открытого каталога производителя</a>. Иллюстрации комплектов примерные. Остатки тестовые. Перед покупкой проверьте цены и наличие в магазине.</p>'+button('close','Понятно','','go'));
 }
 function act(b){
   const a=b.dataset.act,v=b.dataset.val,i=Number(v);
   if(a==='close')dialog.close();
-  if(a==='home'){change(initial);window.scrollTo(0,0)}
+  if(a==='home'){change(initial,'',true);window.scrollTo(0,0)}
   if(a==='pick'){query.focus();query.select()}
   if(a==='about')about();
   if(a==='catalog'||a==='resetCat')openCatalog();
@@ -268,10 +312,11 @@ function act(b){
     change(pin(state,i,a==='unpin'));
     $('#results').scrollIntoView({block:'start',behavior:'smooth'});
   }
+  if(a==='allGear')change({...state,onlyExtras:false});
   if(a==='seriesOff')change({...state,series:null});
   if(a==='clearPins')change({...state,pins:[],series:null});
   if(a==='toggle'){
-    const s={...state,[v]:!state[v]};
+    const s={...draft(),[v]:!state[v]};
     if(v==='steel')s.pins=(s.pins||[]).filter(n=>!packMap.has(n));
     if(v==='table'&&!s.table)s.pins=(s.pins||[]).filter(n=>slot(n)!==slot(31));
     if(v==='lid'&&!s.lid)s.pins=(s.pins||[]).filter(n=>slot(n)!==slot(46));
@@ -280,15 +325,27 @@ function act(b){
   if(a==='saved')saved();
   if(a==='compare')comparison();
   if(a==='more')edit('all');
+  if(a==='calc'){if($('#pantry').hidden)$('#calcSwitch').click();else $('#pantry').scrollIntoView()}
+  if(a==='mode'){
+    let s=draft();
+    if(i===1){
+      change({...s,own:s.own==='new'?'unknown':s.own});
+      edit('own');
+    }else change({...s,own:'new'});
+  }
   if(a==='edit')edit(v);
-  if(a==='clear'){change(empty());query.focus()}
-  if(a==='preset'){change(presets[i]);$('#request').scrollIntoView({block:'start',behavior:'smooth'})}
+  if(a==='clear'){
+    if(b.classList.contains('clear')&&query.value){query.value='';fitQuery()}
+    else change(empty(),'',true);
+    query.focus();
+  }
+  if(a==='preset'){change({...presets[i],own:state.own,haveSk:state.haveSk,haveGrid:state.haveGrid});$('#request').scrollIntoView({block:'start',behavior:'smooth'})}
   if(a==='raise')change({...state,money:i});
   if(a==='set'){
-    const [key,j]=v.split('-'),s={...state,[key]:choices[key][+j]};
-    if(key==='own'&&s.own!=='new'){
-      delete s.series;s.pins=(s.pins||[]).filter(id=>!packMap.has(id));
-    }
+    const [key,j]=v.split('-');
+    const s={...draft(),[key]:choices[key][+j]};
+    if(key==='food')delete s.onlyExtras;
+    if(key==='table'&&!s.table)s.pins=(s.pins||[]).filter(n=>slot(n)!==slot(31));
     change(s);
   }
   if(a==='details')details(i);
@@ -312,34 +369,43 @@ function act(b){
     saveFav();render();toast(was?'Убрали из избранного':'Комплект в избранном')
   }
   if(a==='remove'){favs.splice(i,1);saveFav();saved()}
-  if(a==='load'){const r=favs[i];change(decode(r.s));const j=result.sets.findIndex(x=>x.index===r.i);if(j>=0)details(j)}
+  if(a==='load'){const r=favs[i];change(decode(r.s),'',true);const j=result.sets.findIndex(x=>x.index===r.i);if(j>=0)details(j)}
 }
 document.addEventListener('click',e=>{
   const b=e.target.closest('button[data-act]');if(b)act(b);
   if(e.target===dialog)dialog.close();
 });
 dialog.addEventListener('change',e=>{if(e.target.id==='agree')$('#prepare').disabled=!e.target.checked});
+function parseQuery(){
+  const input=query.value.trim();
+  const follow=/^(а |теперь|добав|убери|увелич|сделай|поменяй|давай|без |есть |у нас |у меня |бюджет|мангал|не нужен|нам не нужен|свой |свои |своя )/i.test(input);
+  return parse(input,first&&!follow?empty():state);
+}
+function draft(){
+  if(!query.value.trim())return state;
+  const next=parseQuery();
+  if(next.children!=null)pantry.refresh(false,next.children);
+  return next.understood?next.state:state;
+}
 document.addEventListener('submit',e=>{
   e.preventDefault();
   if(e.target.classList.contains('custom')){
     const k=e.target.dataset.key;
-    change({...state,[k]:+e.target.querySelector('input').value});return;
+    change({...draft(),[k]:+e.target.querySelector('input').value});return;
   }
   const input=query.value.trim();
-  if(!input){change(waiting?state:empty());return}
-  if(!waiting&&input===desc(state).replace(' ₽','\u00a0₽')){
-    first=false;
-    $('#results').scrollIntoView({behavior:'smooth',block:'start'});return;
+  if(input){
+    const next=parseQuery();
+    if(next.understood)change(next.state,'',/^(заново|новый подбор|сброс)/i.test(input),next.children);
+    else change(state,'Не удалось разобрать запрос. Выберите условия кнопками или напишите, например, «нас будет шестеро».');
   }
-  const next=parse(input,first&&!/^(а |теперь|добав|убери|увелич|сделай|поменяй|давай|без |есть |у нас |у меня |бюджет)/i.test(input)?empty():state,waiting);
-  if(!next.understood)change(first?empty():state,'Не разобрал условия. Можно выбрать их кнопками или написать, например, «нас будет шестеро».');
-  else {
-    if(!waiting&&state.pins?.length&&input.match(/^\d+ человек/) && !next.state.pins)next.state.pins=state.pins;
-    change(next.state)
-  }
-  if(!waiting||!next.understood)$('#results').scrollIntoView({behavior:'smooth',block:'start'});
+  first=false;
+  $('#results').scrollIntoView({behavior:'smooth',block:'start'});
 });
 function fitQuery(){
+  const clear=$('.clear');
+  clear.title=query.value?'Очистить текст':'Начать новый подбор';
+  clear.setAttribute('aria-label',clear.title);
   query.style.height='auto';
   query.style.height=Math.min(query.scrollHeight,88)+'px';
 }
@@ -349,8 +415,8 @@ window.addEventListener('resize',fitQuery);
 query.addEventListener('focus',()=>query.select());
 function fromLink(){
   const s=decode(location.hash.split('#trip=')[1]);
-  if(s){state=s;first=false}
-  render();
+  state=s||{...initial};first=!s;status='';query.value='';dialog.close();
+  render();pantry.refresh(true);
 }
 window.addEventListener('hashchange',fromLink);
 fromLink();

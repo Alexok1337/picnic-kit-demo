@@ -8,10 +8,11 @@
   <meta name="description" content="Подберите мангал, шампуры и решётку для выезда на природу. Демонстрация на примере каталога KOLUNDROV.">
   <meta name="robots" content="noindex,nofollow">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3E%3Cpath fill='%23ff6127' d='M13 1Q14 8 7 12Q3 23 14 29Q11 24 16 19Q20 21 18 29Q31 22 23 10L21 15Q21 5 13 1Z'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=3">
   <script defer src="catalog.js"></script>
-  <script defer src="engine.js"></script>
-  <script defer src="app.js"></script>
+  <script defer src="engine.js?v=3"></script>
+  <script defer src="food.js?v=3"></script>
+  <script defer src="app.js?v=3"></script>
 </head>
 <body>
   <header><div class="wrap bar">
@@ -25,12 +26,17 @@
   <main>
     <section class="hero"><div class="wrap">
       <h1>Что взять на природу?</h1>
-      <p>Расскажите о поездке, и я подберу комплект для готовки на огне.</p>
+      <p>Опишите поездку или выберите условия. Покажем, что взять с собой.</p>
       <form id="request">
         <div class="compose"><i data-icon="spark"></i><textarea rows="1" id="query" aria-label="Опишите поездку или измените условия" autocomplete="off" maxlength="400" enterkeyhint="go" placeholder="Например, нас шестеро, едем на дачу…"></textarea><button type="button" class="clear" data-act="clear" aria-label="Начать новый подбор" title="Начать новый подбор"><i data-icon="x"></i></button><button class="primary" type="submit">Подобрать</button></div>
         <div id="chips"></div>
+        <div class="tripExtras">
+          <div id="mode" role="group" aria-label="Нужен ли мангал"></div>
+          <button type="button" class="calcSwitch" id="calcSwitch" role="switch" aria-checked="false" aria-controls="pantry"><span></span>Калькулятор продуктов и напитков</button>
+        </div>
       </form>
     </div></section>
+    <section class="wrap" id="pantry" aria-label="Калькулятор продуктов и напитков" hidden></section>
     <section class="wrap results" id="results" aria-live="polite"></section>
   </main>
   <footer class="wrap"><div>Демо на примере <a href="https://kolundrov.ru/catalog/" target="_blank" rel="noopener noreferrer">каталога KOLUNDROV</a>. Цены из открытых карточек, остатки условные.</div><button data-act="about">Как работает подбор</button></footer>
