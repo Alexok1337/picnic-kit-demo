@@ -392,3 +392,138 @@ dialog:has(#catList){width:min(930px,95vw);max-height:93dvh}
   .pan .foodRow label span{font-size:.75rem}
   .title .tools button{padding-inline:7px}
 }
+/* Подбор по весу и сравнение мангалов */
+.cookPane,.cookInvite{border:1px solid #d5e2d4;border-radius:17px;background:#f6f9f4;margin-top:18px}
+.cookInvite{display:flex;width:100%;justify-content:flex-start;text-align:left;gap:15px;padding:17px 19px;color:var(--green)}
+.cookInvite small,.planLine small,.rateGrid small{display:block;font-weight:450;color:#52675a;line-height:1.35;margin-top:4px}
+.cookInvite .ico{width:24px;height:24px}
+.cookInvite .ico:last-child{margin-left:auto}
+.cookInvite:hover{background:#ebf3e8}
+.cookPane{padding:21px 24px;scroll-margin:10px}
+.cookPane h3{font-size:1.3rem}
+.plainAction,summary{color:var(--green);font-size:.91rem;text-decoration:underline;text-underline-offset:3px;cursor:pointer;font-weight:570;line-height:1.35}
+summary{text-decoration:none;min-height:40px;padding:10px 0}
+.plainAction:hover,summary:hover{color:#b64315}
+.cookTabs,.measure,.planHead,.planDecision,.planCell>span,.duration{display:flex;align-items:center;gap:11px;flex-wrap:wrap}
+.cookTabs{margin:17px 0}
+.cookTabs button[aria-pressed]{min-height:40px;border:1px solid #cddacd;background:#fff;padding:6px 15px;border-radius:25px;font-size:.92rem}
+.cookTabs button[aria-pressed=true]{background:var(--green);border-color:var(--green);color:white}
+.cookTabs .plainAction{margin-left:7px}
+.measure{gap:12px;align-items:stretch}
+.measure label{display:flex;flex-direction:column;justify-content:space-between;font-size:.9rem;gap:6px;flex:1}
+.pan .measure input{display:block;border:1px solid #cddacd;border-radius:10px;min-height:45px;padding:10px 13px;width:100%;background:#fff;font-weight:600;min-width:0;font-size:1.06rem}
+.pan .measure input[aria-invalid=true]{border-color:#bb451c}
+.errorCook{color:#a5360e;font-size:.94rem;margin:10px 0}
+.cookPane p.small{margin:10px 0 0;max-width:none}
+.assumptions{margin:4px 0 9px}
+.assumptions summary{color:#385446}
+.assumptions[open]{margin-bottom:20px}
+.foodDetails{margin-top:11px}
+.foodDetails>summary{font-size:1.05rem}
+.cookHint{line-height:1.55;margin-bottom:12px}
+.fixedNote{font-size:.86rem;color:#436652}
+.planHead,.planDecision,.duration,.planCell>span{justify-content:space-between}
+.planHead{border-top:1px solid #dce5da;padding-top:16px}
+.planHead strong{font-size:1.06rem}
+.planHead .outline{font-size:.86rem;min-height:36px;border-radius:20px}
+.planHead .ico{width:15px}
+.planLabels,.planLine{display:grid;grid-template-columns:1fr 1.24fr 1.24fr;gap:11px;align-items:center}
+.planLabels{font-size:.87rem;font-weight:550;color:#596760;margin:13px 0 8px}
+.planLine{margin-bottom:8px}
+.planLine>div:first-child{min-width:0;font-size:.98rem}
+.planCell,.noUnit{border:1px solid #d5dfd4;background:white;border-radius:12px;text-align:left;padding:10px 15px}
+.planCell{display:flex;flex-direction:column;gap:6px;align-items:stretch;font-variant-numeric:tabular-nums}
+.planCell:hover{border-color:#1d563b;color:#1d563b}
+.planCell>span{font-size:.89rem;gap:5px}
+.planCell strong{font-weight:680;font-size:1.03rem}
+.planCell small{margin:0;color:#256a41;font-size:.8rem}
+.planCell.warn small{color:#9e3b10}
+.planCell i{height:5px;background:#e8ede7;border-radius:8px;overflow:hidden}
+.planCell i b{height:100%;display:block;background:#778d77;border-radius:8px}
+.planCell[aria-pressed=true]{background:#e5f1e4;border-color:#255d3f;box-shadow:inset 0 0 0 1px #255d3f;color:#1c472e}
+.planCell[aria-pressed=true] i b{background:#206143}
+.planCell.warn i b{background:#e18952}
+.noUnit{color:var(--muted);font-size:.9rem}
+.moreUnits>summary{padding-block:7px;min-height:34px}
+.planDecision{margin-top:12px;padding:15px 18px;background:#e7efe4;border-radius:12px}
+.planDecision p{font-size:.9rem;margin-top:5px;color:#365541}
+.planDecision+.plainAction{margin-top:11px}
+.planNotice{margin:12px 0 0;color:#863e18;background:#fff1e0;border-radius:12px;padding:12px 15px;font-size:.92rem}
+.planNotice button{margin-left:6px}
+.cookMetrics{background:#f2f6f0;color:#1e4935;border-radius:14px;padding:14px 16px;margin:0 0 16px}
+.cookMetrics .duration{font-size:.94rem;margin-bottom:3px;font-weight:600}
+.cookMetrics .duration strong{font-size:1.22rem}
+.cookMetrics .small{font-size:.82rem;line-height:1.42}
+.rateGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px}
+.cookMetrics .small+.rateGrid{margin-top:12px;padding-top:12px;border-top:1px solid #d6e2d5}
+.rateGrid span{font-size:.86rem}
+.rateGrid strong{display:block;font-size:1.2rem;margin-top:5px}
+.rateGrid small{font-size:.81rem}
+.cookMetrics .plainAction{font-size:.86rem;margin-top:8px}
+.rateGrid+.small{margin-top:9px}
+@media(max-width:850px){
+  .cookPane{padding:16px}
+  .measure{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+  .assumptions .measure{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .planCell{padding:9px 10px}
+  .planLabels,.planLine{grid-template-columns:1fr 1.1fr 1.1fr}
+  .planLine>div:first-child{font-size:.9rem}
+  .rateGrid{grid-template-columns:repeat(auto-fit,minmax(min(120px,100%),1fr))}
+}
+@media(max-width:650px){
+  .cookInvite{padding:13px;gap:10px}
+  .cookInvite strong{font-size:.95rem;line-height:1.3}
+  .cookPane{margin:12px -6px 0;padding:14px 10px}
+  .cookPane h3{font-size:1.15rem}
+  .plainAction,.cookPane summary{font-size:.84rem}
+  .cookTabs{margin:14px 0;gap:6px}
+  .cookTabs button[aria-pressed]{font-size:.83rem;padding:6px 9px}
+  .cookTabs .plainAction{margin:4px 0}
+  .measure{gap:7px}
+  .measure label{font-size:.8rem}
+  .pan .measure input{padding:8px 7px;font-size:1rem}
+  .cookPane p.small{font-size:.81rem}
+  .planLabels,.planLine{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  .planLabels span:first-child{display:none}
+  .planLabels{margin-top:10px;font-size:.83rem;text-align:center}
+  .planLine>div:first-child{grid-column:1/-1;display:flex;align-items:baseline;gap:3px 8px;flex-wrap:wrap;margin-top:4px}
+  .planLine>div:first-child small{font-size:.77rem;margin:0}
+  .planCell,.noUnit{padding:9px;min-height:90px}
+  .planCell>span:first-child{display:grid;gap:2px}
+  .planCell>span{font-size:.84rem}
+  .planCell small{font-size:.75rem;min-height:16px}
+  .planCell{gap:5px}
+  .planDecision{padding:12px}
+  .planDecision strong{font-size:.98rem}
+  .planDecision button{width:100%;font-size:.91rem}
+  .planHead strong{font-size:.96rem}
+  .planHead .outline{padding-inline:9px}
+  .cookMetrics{padding:12px}
+  .rateGrid strong{font-size:1.08rem}
+}
+.cookMetrics .parallel{margin:6px 0 0;font-size:.86rem;color:#20553a}
+.multiPhotos{position:absolute;inset:50px 5% 11px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:12px}
+.multiPhotos .pair,.toolsPhoto{width:100%;display:flex;justify-content:center;align-items:center;gap:3%;height:50%;max-height:254px}
+.multiPhotos .pair img{width:46%;height:100%;object-fit:contain}
+.multiPhotos .pair.units3 img{width:31%}
+.multiPhotos .pair.units4 img{width:22%}
+.toolsPhoto{height:30%;max-height:134px}
+.toolsPhoto img{height:100%;width:30%;object-fit:contain}
+@media(max-width:850px){
+  .multiPhotos{flex-direction:row;gap:0;inset:46px 8px 7px}
+  .multiPhotos .pair{height:100%}
+  .toolsPhoto{height:95%;width:42%}
+  .toolsPhoto img{flex:1;min-width:0}
+}
+.multiPhotos{mix-blend-mode:multiply}
+.multiPhotos .photo{width:min(46%,210px)}
+.multiPhotos .units3 .photo{width:31%}
+.multiPhotos .units4 .photo{width:22%}
+.multiPhotos .toolsPhoto .photo{width:min(32%,139px)}
+.multiPhotos .p1{clip-path:inset(0 2% 0 0)}
+.multiPhotos .p3{clip-path:inset(3% 6% 0 0)}
+.multiPhotos .p4{clip-path:polygon(0 6%,100% 6%,100% 96%,0 96%,0 81%,5% 80%,5% 66%,0% 61%)}
+@media(max-width:850px){
+  .multiPhotos .pair .photo{max-width:118px}
+  .multiPhotos .toolsPhoto .photo{flex:1;min-width:0;max-width:90px}
+}
